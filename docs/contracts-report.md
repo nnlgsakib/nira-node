@@ -1,7 +1,7 @@
 # System contracts — build report
 
 - Date: 2026-12-04
-- Code: `chain/contracts/src` — `System.sol` (addresses, parameters, types), `SystemStaking.sol` (STAKE), `SystemCommittee.sol` (COMM), `SystemRandom.sol` (RAND), `SystemFinality.sol` (FIN), `SystemReserve.sol` (TOKEN)
+- Code: `contracts/src` — `System.sol` (addresses, parameters, types), `SystemStaking.sol` (STAKE), `SystemCommittee.sol` (COMM), `SystemRandom.sol` (RAND), `SystemFinality.sol` (FIN), `SystemReserve.sol` (TOKEN)
 - Toolchain: Foundry (forge 1.7.1), solc 0.8.39, `evm_version = prague` (cosmos/evm v0.7.4 default: Prague on, Osaka off), `via_ir = true`, optimizer 200 runs, `bytecode_hash = none`, OpenZeppelin Contracts 5.7.0 (`ECDSA`, `ReentrancyGuardTransient` only)
 - Spec versions implemented: STAKE/COMM/RAND/FIN/TOKEN 0.1 plus the deviations below (specs bumped to 0.2)
 
@@ -17,7 +17,7 @@
 | SystemRandom | 0x…1002 | 3,129 B | 884798e57cab0913 |
 | SystemFinality | 0x…1003 | 3,956 B | 8a55239eb779566c |
 | SystemReserve | 0x…1004 | 2,148 B | e2a3a18f7dba688a |
-| ed25519 precompile (Go, `chain/precompiles/ed25519`) | 0x…0E25 | — | — |
+| ed25519 precompile (Go, `precompiles/ed25519`) | 0x…0E25 | — | — |
 
 ## Tests — `forge test`: 56 passed, 0 failed
 | Suite | Tests | Covers |

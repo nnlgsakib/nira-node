@@ -1,0 +1,14 @@
+.git
+contracts
+scripts
+docs
+docs-site
+spike
+localnet
+chain
+*.md
+*.log
+*.json
+!go.sum
+**/*_test.go
+*.exe

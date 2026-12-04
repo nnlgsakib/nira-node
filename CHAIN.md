@@ -69,9 +69,9 @@ Detail: docs/spec/architecture.md
 | RAND | system contract | `SystemRandom.sol` | ADR-0008 |
 | FIN | system contract + RPC + off-chain service + client | `SystemFinality.sol`; `nira_lastFinalized` JSON-RPC + `/nira/v1/consensus`; node duty runner attests (zero-fee duty txs); `recover` CLI todo | ADR-0006, ADR-0013 |
 | TOKEN | system contract + native hook | `SystemReserve.sol`; fee sweep in x/sysvalset | ADR-0007 |
-| EXEC | native | x/vm + x/feemarket (no burn), ed25519-verify precompile `chain/precompiles/ed25519` @0x…0E25 | ADR-0009 |
-| Explorer API | native (in-process) | `chain/explorer`: REST `/nira/v1/*` (:1317), JSON-RPC `nira_*` (:8545) | ADR-0011 |
-| Validator duties | client (in node) + system tx | `chain/duty`: duty key, duty pool, runner inside `nirad start` (attest ⇒ ready, commit-reveal, unjail after slash-free jail); `nirad duty register-tx` for the operator wallet | ADR-0013 |
+| EXEC | native | x/vm + x/feemarket (no burn), ed25519-verify precompile `precompiles/ed25519` @0x…0E25 | ADR-0009 |
+| Explorer API | native (in-process) | `explorer`: REST `/nira/v1/*` (:1317), JSON-RPC `nira_*` (:8545) | ADR-0011 |
+| Validator duties | client (in node) + system tx | `duty`: duty key, duty pool, runner inside `nirad start` (attest ⇒ ready, commit-reveal, unjail after slash-free jail); `nirad duty register-tx` for the operator wallet | ADR-0013 |
 | Admin allocation | genesis balance | one admin EOA (no protocol role) | ADR-0012 |
 
 ## Components
@@ -82,11 +82,11 @@ Detail: docs/spec/architecture.md
 | Randomness (RAND) | protocol-randomness | [randomness.md](docs/spec/randomness.md) v0.2 | built | `SystemRandom.sol` @0x…1002; commit-reveal by in-node duties on localnet |
 | Checkpoint finality & halt recovery (FIN) | protocol-consensus | [finality.md](docs/spec/finality.md) v0.2 | built | `SystemFinality.sol` @0x…1003; in-node duties attest (zero fee), checkpoints finalized on localnet; halt-recovery tool todo |
 | Reserve & rewards (TOKEN) | protocol-tokenomics | [tokenomics.md](docs/spec/tokenomics.md) v0.2 | built | `SystemReserve.sol` @0x…1004; supply 510 M held on devnet |
-| Consensus bridge (BRIDGE) | protocol-state-execution | [bridge.md](docs/spec/bridge.md) v0.2 | built | `chain/x/sysvalset`: genesis via initGenesis, signers, evidence (chunked), checkpoints, epoch updates, V1–V4, fee sweep |
+| Consensus bridge (BRIDGE) | protocol-state-execution | [bridge.md](docs/spec/bridge.md) v0.2 | built | `x/sysvalset`: genesis via initGenesis, signers, evidence (chunked), checkpoints, epoch updates, V1–V4, fee sweep |
 | Consensus config (CONS) | protocol-consensus | [consensus.md](docs/spec/consensus.md) | built | 10-node Docker localnet: rotation, jail/unjail, finality ([record](docs/deployments/localnet.md)) |
 | Explorer API + monitoring | — | [api.md](docs/api.md) | built | `/nira/v1/*`, `nira_*`, `nira` logs, Prometheus `nira_*`; 1,850 req/s on localnet |
-| Validator duties (in node) | protocol-consensus | [ADR-0013](docs/decisions/0013-in-node-zero-fee-duties.md) | built | `chain/duty` + `x/sysvalset` BeginBlock: zero-fee duty txs for attest/commit/reveal/unjailByDuty; replaces `nirad agent` |
-| EVM execution & RPC (EXEC) | protocol-state-execution | [execution.md](docs/spec/execution.md) | built | `chain/app.go`, eth-only ante, ed25519 precompile (Q14), explorer API; eth `finalized` = CometBFT commit, pool finality via `nira_lastFinalized` |
+| Validator duties (in node) | protocol-consensus | [ADR-0013](docs/decisions/0013-in-node-zero-fee-duties.md) | built | `duty` + `x/sysvalset` BeginBlock: zero-fee duty txs for attest/commit/reveal/unjailByDuty; replaces `nirad agent` |
+| EVM execution & RPC (EXEC) | protocol-state-execution | [execution.md](docs/spec/execution.md) | built | `app.go`, eth-only ante, ed25519 precompile (Q14), explorer API; eth `finalized` = CometBFT commit, pool finality via `nira_lastFinalized` |
 
 Registries: [parameters](docs/spec/parameters.md) (37) · [invariants](docs/spec/invariants.md) (43) · [glossary](docs/spec/glossary.md)
 
@@ -121,7 +121,7 @@ Registries: [parameters](docs/spec/parameters.md) (37) · [invariants](docs/spec
 - [x] Q11 Admin allocation in one admin address, distributed later by the admin (user, ADR-0012)
 - [ ] Q12 EVM fork: Osaka (cosmos/evm chain config has OsakaTime) — confirm in spike (blocking: no)
 - [ ] Q13 Min base fee (proposed 1 gwei) (blocking: no)
-- [x] Q14 ed25519-verify precompile @0x…0E25 built (`chain/precompiles/ed25519`, active via genesis `active_static_precompiles`)
+- [x] Q14 ed25519-verify precompile @0x…0E25 built (`precompiles/ed25519`, active via genesis `active_static_precompiles`)
 - [x] Q15 Operator-key rotation: not needed on the server; the node uses a separate duty key, replaceable with `setDuty` (ADR-0013)
 - [ ] Q17 Remote signer (KMS) for the duty key, like tmkms for the consensus key (blocking: no, before mainnet)
 - [ ] Q18 Inactivity rule for Active non-committee validators that stop attesting: they keep diluting the finality quorum (blocking: no, before mainnet)

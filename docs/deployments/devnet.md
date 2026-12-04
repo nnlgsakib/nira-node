@@ -2,9 +2,9 @@
 
 - Network: first single-node run (2026-12-04, pre-rename `evmpos-devnet-1`, EVM chain id 262144). Superseded: the devnet is now `nira_9988991-1` / 9988991 (ADR-0011); current runs: `docs/deployments/localnet.md`
 - Date: 2026-12-04
-- How (now): `python chain/scripts/localnet.py --bin <nirad> --out <dir> --nodes 1` then `nirad start --home <dir>/node0`
-- Binary: `chain/` built with go 1.25.10, cosmos/evm v0.7.4 (no git commit yet: repo not under version control)
-- Contracts: genesis predeploys from `chain/contracts/out` (solc 0.8.39, prague, via_ir, 200 runs, `bytecode_hash = none`); runtime hashes in `docs/contracts-report.md`
+- How (now): `python scripts/localnet.py --bin <nirad> --out <dir> --nodes 1` then `nirad start --home <dir>/node0`
+- Binary: repo root built with go 1.25.10, cosmos/evm v0.7.4 (no git commit yet: repo not under version control)
+- Contracts: genesis predeploys from `contracts/out` (solc 0.8.39, prague, via_ir, 200 runs, `bytecode_hash = none`); runtime hashes in `docs/contracts-report.md`
 
 ## Addresses
 | Item | Address |

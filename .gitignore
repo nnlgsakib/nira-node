@@ -14,13 +14,15 @@ duty_key.json
 
 # binaries
 *.exe
-/chain/nirad
+/nirad
 
 # contracts build cache
-/chain/contracts/cache/
-/chain/contracts/out*/build-info/
+/contracts/cache/
+/contracts/out*/build-info/
 
 # docs site
 node_modules/
 /docs-site/build/
 /docs-site/.docusaurus/
+__pycache__/
+/chain/

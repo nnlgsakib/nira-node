@@ -36,6 +36,6 @@ Common flags: `--home <dir>` (default `~/.nira`), `--log_level`, `--log_format j
 ## Localnet generator
 
 ```bash
-python chain/scripts/localnet.py --bin ./nirad --out ../localnet --nodes 10 \
+python scripts/localnet.py --bin ./nirad --out ./localnet --nodes 10 \
   --genesis-validators 7 [--profile devnet|mainnet] [--chain-id …] [--admin 0x…] [--docker] [--image …]
 ```

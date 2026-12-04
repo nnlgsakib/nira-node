@@ -1,5 +1,5 @@
 // Package sysabi holds the ABIs and fixed addresses of Nira's system contracts
-// (chain/contracts/src). Regenerate the JSON with scripts/gen_abi.py after `forge build`.
+// (contracts/src). Regenerate the JSON with scripts/gen_abi.py after `forge build`.
 package sysabi
 
 import (

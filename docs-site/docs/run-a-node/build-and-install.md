@@ -8,7 +8,7 @@ title: Build and install
 ## From source
 
 ```bash
-git clone <nira-chain-repo> && cd nira-chain/chain
+git clone https://github.com/nnlgsakib/nira-node && cd nira-node
 CGO_ENABLED=1 go build -trimpath -o nirad ./cmd/nirad
 sudo install -m 0755 nirad /usr/local/bin/nirad
 nirad version
@@ -18,7 +18,7 @@ The contracts are already in genesis: a node does not need Foundry. To rebuild t
 only):
 
 ```bash
-cd chain/contracts
+cd contracts
 forge build                          # mainnet/testnet profile  -> out/
 FOUNDRY_PROFILE=devnet forge build   # devnet profile           -> out-devnet/
 forge test                           # 59 tests incl. invariants
@@ -27,7 +27,6 @@ forge test                           # 59 tests incl. invariants
 ## Docker image
 
 ```bash
-cd chain
 docker build -t nirachain/nirad:dev .
 docker run --rm nirachain/nirad:dev version
 ```

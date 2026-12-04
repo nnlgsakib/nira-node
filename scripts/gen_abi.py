@@ -1,4 +1,4 @@
-"""Copy the system contracts' ABIs from forge output into chain/sysabi (embedded in nirad).
+"""Copy the system contracts' ABIs from forge output into sysabi (embedded in nirad).
 Run after `forge build` whenever a contract's external interface changes:
     python scripts/gen_abi.py
 """

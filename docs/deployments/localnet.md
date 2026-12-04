@@ -8,14 +8,14 @@
 
 ## Run it
 ```bash
-cd chain/contracts && FOUNDRY_PROFILE=devnet forge build && cd ..     # devnet contracts -> out-devnet
+cd contracts && FOUNDRY_PROFILE=devnet forge build && cd ..     # devnet contracts -> out-devnet
 go build -o nirad ./cmd/nirad                                          # host binary, used only to generate homes
 docker build -t nirachain/nirad:dev .
-python scripts/localnet.py --bin ./nirad --out ../localnet --nodes 10 --genesis-validators 7 --docker
-cd ../localnet && docker compose up -d
+python scripts/localnet.py --bin ./nirad --out ./localnet --nodes 10 --genesis-validators 7 --docker
+cd ./localnet && docker compose up -d
 curl -s localhost:1317/nira/v1/consensus | jq          # explorer; Prometheus on http://localhost:9090
 docker compose logs -f node0 | grep 'module=nira'       # consensus log
-docker compose down                                     # stop (add -v and delete ../localnet to reset)
+docker compose down                                     # stop (add -v and delete ./localnet to reset)
 ```
 
 ## Results (all pass)

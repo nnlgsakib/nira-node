@@ -21,7 +21,7 @@ with 60-block epochs. Rotation, jailing and finality all happen within minutes.
 ## 1. Build
 
 ```bash
-cd chain/contracts
+cd contracts
 FOUNDRY_PROFILE=devnet forge build      # devnet contracts -> out-devnet/
 cd ..
 go build -o nirad ./cmd/nirad           # host binary, used to generate node homes
@@ -31,7 +31,7 @@ docker build -t nirachain/nirad:dev .   # node image
 ## 2. Generate the network
 
 ```bash
-python scripts/localnet.py --bin ./nirad --out ../localnet --nodes 10 --genesis-validators 7 --docker
+python scripts/localnet.py --bin ./nirad --out ./localnet --nodes 10 --genesis-validators 7 --docker
 ```
 
 For every node, this creates:
@@ -45,7 +45,7 @@ It also writes one genesis with the system contracts predeployed and asserts the
 ## 3. Start
 
 ```bash
-cd ../localnet
+cd ./localnet
 docker compose up -d
 docker compose logs -f node0 | grep module=nira
 ```
