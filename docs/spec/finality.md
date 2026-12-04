@@ -1,0 +1,163 @@
+# Checkpoint finality spec
+
+- Spec ID: FIN
+- Version: 0.3 — 2026-12-04
+- Status: specified
+- Mechanism skill: protocol-consensus
+- Requirements covered: R-N7, R-N8
+- Decisions: ADR-0006 (amended 2026-12-04), ADR-0013
+
+## 1. Purpose and scope
+Whole-pool finality: every `P-FIN-interval` blocks, every Active validator signs the checkpoint block hash; > 2/3 of the eligible snapshot makes it final. Provides the `finalized` RPC tag, double-attestation slashing, and the halt-recovery message format.
+Not in scope: block production (CONS/COMM).
+
+## 2. Actors and permissions
+| Actor | Can do | Authorization |
+|---|---|---|
+| Active validator | sign attestation (EIP-712 signature by the node's duty key, sent as a zero-fee duty tx) | duty key (ADR-0013) |
+| Anyone (relayer) | Attest (submit a signed attestation), ReportDoubleAttest | signature inside payload; msg.sender irrelevant |
+| SYSTEM_CALLER | OpenCheckpoint (via BRIDGE onBlock) | system |
+
+## 3. State
+| Name | Type | Key | Written by | Notes |
+|---|---|---|---|---|
+| checkpoints | Map<Height, Checkpoint> | checkpoint height (multiple of interval) | OpenCheckpoint, Attest | pruned after 2 intervals except `lastFinal` |
+| Checkpoint.hash | Hash | | OpenCheckpoint | block hash at that height |
+| Checkpoint.eligible | uint32 | | OpenCheckpoint | snapshot of STAKE.activeCount at open |
+| Checkpoint.attestCount | uint32 | | Attest | |
+| Checkpoint.final | bool | | Attest | |
+| attested | Map<(Height, ValidatorId), bool> | | Attest | |
+| lastFinal | Height | | Attest | monotonic |
+
+Attestation message (EIP-712, domain {name: "ChainCheckpoint", version: 1, chainId}):
+`Attestation{uint64 height, bytes32 blockHash}` signed by the validator's duty key (secp256k1, `Validator.duty`). An accepted attestation also calls STAKE.MarkReady(id) (readiness for the next draw).
+
+## 4. Operations
+```
+op Attest(caller, id: ValidatorId, height: Height, blockHash: Hash, sig: Sig<secp256k1>)
+  auth:   signature by validators[id].duty (anyone may relay)
+  checks:
+    C1  checkpoints[height] exists and blockHeight ≤ height + P-FIN-interval        → ErrWindowClosed
+    C2  ecrecover(EIP712(height, blockHash), sig) == validators[id].duty        → ErrBadSig
+    C3  validators[id].status == Active and validators[id].activeSince ≤ height   → ErrNotEligible   # ⇒ attestCount ≤ eligible
+    C4  attested[(height, id)] == false                                             → ErrAlreadyAttested
+    C5  blockHash == checkpoints[height].hash                                       → ErrWrongHash   # other-fork attestations are evidence, not votes
+  effects:
+    E1  attested[(height, id)] := true ; cp.attestCount += 1
+    E2  TOKEN.PayAttester(id, height)
+    E3  if not cp.final and cp.attestCount * 3 > cp.eligible * 2:
+          cp.final := true ; lastFinal := max(lastFinal, height)
+  emits:  Attested{id, height} ; CheckpointFinalized{height, hash} when E3 fires
+  cost:   O(1), 1 ecrecover, ≤ 4 storage writes
+
+op ReportDoubleAttest(caller, id, height, hashA, sigA, hashB, sigB)
+  auth:   anyone
+  checks:
+    C1  hashA ≠ hashB                                                               → ErrSameHash
+    C2  STAKE.dutyOf(ecrecover(EIP712(height, hashA), sigA), height) == id and same for B   → ErrBadSig
+    C3  blockHeight ≤ height + P-CONS-evidence_max_age_blocks                       → ErrTooOld
+  effects:
+    E1  STAKE.Slash(id, P-FIN-slash_double_attest, DoubleAttest, tombstone = true)
+  emits:  DoubleAttestSlashed{id, height}
+```
+Note: the duty key can be replaced (STAKE.SetDuty). Double-attest evidence is checked with STAKE.dutyOf(signer, height): a retired duty key still answers for heights before its retirement.
+
+## 5. Hooks
+```
+hook OpenCheckpoint(height)     # BRIDGE onBlock at height h+1 where h % P-FIN-interval == 0
+  steps:
+    S1  checkpoints[h] := {hash: parentHash, eligible: STAKE.activeCount, attestCount: 0, final: false}
+    S2  delete checkpoints[h − 2 * P-FIN-interval] unless it equals lastFinal
+```
+The node's duty runner signs `Attest` for each open checkpoint and submits it as a zero-fee duty tx (ADR-0013).
+
+### Halt recovery (off-chain, ADR-0006 amended)
+If no block is committed for `P-FIN-halt_timeout` (wall-clock, operator procedure, not consensus):
+1. A deterministic tool reads state at the last committed height H, removes the entire current committee (Jailed, **no slash**: non-signing during a halt is not provable), and draws a new committee from Active, non-seated validators with `seed = keccak256(mix[currentEpoch] || "RECOVERY" || H)`.
+2. Validators sign EIP-712 `Recovery{chainId, height: H, appHash, newCommitteeHash}` with duty keys.
+3. With signatures from > 2/3 of activeCount at H, operators restart from exported state at initial height H+1 with the new committee. The tool rejects the restart file otherwise. No team key is involved.
+
+## 6. Queries
+| Query | Inputs | Returns | Bound |
+|---|---|---|---|
+| lastFinalized | — | (height, hash) | O(1) — backs RPC `finalized` tag (EXEC) |
+| checkpoint | height | Checkpoint | O(1) |
+| hasAttested | height, id | bool | O(1) |
+
+## 7. Parameters
+| ID | Type | Default | Min | Max | Unit | Changed by | Runtime-change effect |
+|---|---|---|---|---|---|---|---|
+| P-FIN-interval | uint32 | 300 (≈ 10 min) | 100 | 1,800 | blocks | chain upgrade | must divide P-COMM-epoch_length |
+| P-FIN-slash_double_attest | Ratio | 100% | 50% | 100% | of bond | chain upgrade | new reports only |
+| P-FIN-halt_timeout | Duration | 30 min | 10 min | 24 h | wall-clock (off-chain runbook only) | runbook | — |
+
+Finality threshold is fixed at strictly > 2/3 (not a parameter).
+
+## 8. Invariants
+| ID | Statement | Checked by |
+|---|---|---|
+| INV-FIN-1 | at most one counted attestation per (checkpoint, validator) | test |
+| INV-FIN-2 | cp.final ⇔ cp.attestCount × 3 > cp.eligible × 2 | test |
+| INV-FIN-3 | lastFinal never decreases; checkpoints[lastFinal].hash equals the canonical block hash at that height | test, model |
+| INV-FIN-4 | two conflicting checkpoints at the same height can both be final only if > 1/3 of eligible validators signed both (all slashable) | model |
+| INV-FIN-5 | finality is off the block-production path: missing attestations never stop block production | test (chaos) |
+
+## 9. Lifecycles
+```mermaid
+stateDiagram-v2
+  [*] --> Open: OpenCheckpoint
+  Open --> Final: attestCount > 2/3 eligible
+  Open --> Expired: window closed without 2/3
+  Final --> [*]
+  Expired --> [*]
+```
+An expired checkpoint is not fatal; the next one can finalise (finality covers all earlier blocks).
+
+## 10. Events and errors
+| Event | Fields |
+|---|---|
+| Attested | id, height |
+| CheckpointFinalized | height, hash |
+| DoubleAttestSlashed | id, height |
+
+| Error | Meaning |
+|---|---|
+| ErrWindowClosed, ErrBadSig, ErrNotEligible, ErrAlreadyAttested, ErrWrongHash, ErrSameHash, ErrTooOld | see checks |
+
+## 11. Interactions
+| Other component | Calls / is called | Failure handling |
+|---|---|---|
+| BRIDGE | OpenCheckpoint in onBlock | revert ⇒ checkpoint skipped; next one opens normally |
+| STAKE | reads status/activeCount; Slash | — |
+| TOKEN | PayAttester | budget exhausted ⇒ attestation still counts, pays 0 |
+| EXEC (RPC) | reads lastFinalized | — |
+
+## 12. Failure and adversarial cases
+| Case | Actor | What they try | Response |
+|---|---|---|---|
+| Committee forks the chain (≥ 1/3 seats) | captured committee | two committee-final branches | honest pool attests one; other branch cannot reach 2/3 unless > 1/3 pool double-attests (slashable) |
+| Censor attestations | captured proposers | stall finality | proposer rotates each block; any relayer can submit; finality stall visible, blocks continue |
+| Replay attestation on another chain | relayer | | chainId in EIP-712 domain |
+| Attest for unseen hash | validator | | ErrWrongHash; signed message usable as evidence if it conflicts |
+| Lazy copying | validator | sign without running a node | signs a hash it can only get from a synced node; copying an RPC is possible — reward only, no safety impact if RPC honest (accepted) |
+
+## 13. Upgrade and migration notes
+Signature aggregation (BLS) can replace per-validator Attest later without changing the threshold or the EIP-712 message.
+
+## 14. Acceptance criteria
+| # | Given | When | Then |
+|---|---|---|---|
+| A1 | 300 eligible | 201st valid attestation | final, lastFinal updated |
+| A2 | 300 eligible | 200 attestations | not final |
+| A3 | attestation signed by wrong key | Attest | ErrBadSig |
+| A4 | two signed attestations, different hashes, same height | ReportDoubleAttest | tombstoned, bond to reserve |
+| A5 | attestations stop entirely | 10 intervals | blocks keep coming, lastFinal unchanged |
+| A6 | halt simulated | recovery tool with 2/3 signatures | network resumes at H+1 with new committee, old committee jailed, not slashed |
+
+## 15. Open questions
+- Q15 Operator-key rotation for attestation/withdraw keys (blocking: no).
+
+## Changelog
+- 0.1 — initial
+- 0.2 — 2026-12-04 implementation: checkpoint stores its attester budget; attestations tracked in per-checkpoint bitmaps; malformed signatures revert ErrBadSig (deviation 9). Code: SystemFinality.sol
+- 0.3 — 2026-12-04 ADR-0013: attestations signed by the duty key, delivered as zero-fee duty txs; accepted attestation ⇒ STAKE.MarkReady; double-attest attribution via dutyOf(signer, height).

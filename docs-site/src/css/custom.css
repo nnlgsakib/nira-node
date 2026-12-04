@@ -1,0 +1,25 @@
+/* Nira Chain theme: indigo primary. */
+:root {
+  --ifm-color-primary: #4f46e5;
+  --ifm-color-primary-dark: #4338ca;
+  --ifm-color-primary-darker: #3f35bf;
+  --ifm-color-primary-darkest: #3730a3;
+  --ifm-color-primary-light: #6366f1;
+  --ifm-color-primary-lighter: #7173f3;
+  --ifm-color-primary-lightest: #818cf8;
+  --ifm-code-font-size: 95%;
+  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.1);
+}
+
+[data-theme='dark'] {
+  --ifm-color-primary: #818cf8;
+  --ifm-color-primary-dark: #6d79f6;
+  --ifm-color-primary-darker: #636ff5;
+  --ifm-color-primary-darkest: #4452f2;
+  --ifm-color-primary-light: #959ffa;
+  --ifm-color-primary-lighter: #9fa9fb;
+  --ifm-color-primary-lightest: #bdc4fc;
+  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.3);
+}
+
+table { display: table; width: 100%; }

@@ -1,0 +1,292 @@
+[
+ {
+  "type": "function",
+  "name": "commit",
+  "inputs": [
+   {
+    "name": "c",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "commits",
+  "inputs": [
+   {
+    "name": "",
+    "type": "uint32",
+    "internalType": "uint32"
+   },
+   {
+    "name": "",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "committerCount",
+  "inputs": [
+   {
+    "name": "e",
+    "type": "uint32",
+    "internalType": "uint32"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "finalizeSeed",
+  "inputs": [
+   {
+    "name": "e",
+    "type": "uint32",
+    "internalType": "uint32"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "seed",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "hasCommitted",
+  "inputs": [
+   {
+    "name": "e",
+    "type": "uint32",
+    "internalType": "uint32"
+   },
+   {
+    "name": "id",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bool",
+    "internalType": "bool"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "initGenesis",
+  "inputs": [
+   {
+    "name": "mix0",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "initialized",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bool",
+    "internalType": "bool"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "mix",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "reveal",
+  "inputs": [
+   {
+    "name": "secret",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "revealCount",
+  "inputs": [
+   {
+    "name": "",
+    "type": "uint32",
+    "internalType": "uint32"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint16",
+    "internalType": "uint16"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "revealed",
+  "inputs": [
+   {
+    "name": "",
+    "type": "uint32",
+    "internalType": "uint32"
+   },
+   {
+    "name": "",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bool",
+    "internalType": "bool"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "event",
+  "name": "Committed",
+  "inputs": [
+   {
+    "name": "id",
+    "type": "uint64",
+    "indexed": true,
+    "internalType": "uint64"
+   },
+   {
+    "name": "epoch",
+    "type": "uint32",
+    "indexed": false,
+    "internalType": "uint32"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
+  "name": "RandomnessDegraded",
+  "inputs": [
+   {
+    "name": "epoch",
+    "type": "uint32",
+    "indexed": true,
+    "internalType": "uint32"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
+  "name": "Revealed",
+  "inputs": [
+   {
+    "name": "id",
+    "type": "uint64",
+    "indexed": true,
+    "internalType": "uint64"
+   },
+   {
+    "name": "epoch",
+    "type": "uint32",
+    "indexed": false,
+    "internalType": "uint32"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "error",
+  "name": "ErrAlreadyCommitted",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ErrAlreadyRevealed",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ErrBadReveal",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ErrGenesis",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ErrNoCommit",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ErrNotAuthorized",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ErrNotSeated",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ErrNotSystem",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ErrZeroCommit",
+  "inputs": []
+ }
+]

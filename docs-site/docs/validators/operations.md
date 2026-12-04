@@ -1,0 +1,74 @@
+---
+sidebar_position: 2
+title: Day-to-day operations
+---
+
+# Day-to-day operations
+
+All operator actions are ordinary EVM transactions from the operator wallet to STAKING
+(`0x…1000`) or RESERVE (`0x…1004`). The examples use `cast`; any wallet works.
+
+```bash
+export STAKING=0x0000000000000000000000000000000000001000
+export RESERVE=0x0000000000000000000000000000000000001004
+export RPC=https://<rpc>
+```
+
+## Claim rewards
+
+```bash
+cast send $RESERVE 'claim(uint64)' <id> --ledger --rpc-url $RPC
+```
+
+Only the operator can claim; the rewards go to the operator address.
+
+## Unjail after a slash
+
+When the node logs `jail period over but bond was slashed`, top the bond back up to 100,000:
+
+```bash
+cast send $STAKING 'unjail()' --value <100000 - bond>ether --ledger --rpc-url $RPC
+```
+
+After a downtime-only jail the bond is still full, and the node unjails itself.
+
+## Replace the duty key
+
+Do this when a node is lost, moved or compromised. On the new node:
+
+```bash
+nirad duty address --home ~/.nira        # new address
+cast send $STAKING 'setDuty(address)' <newDutyAddress> --ledger --rpc-url $RPC
+```
+
+The old address stops working at once. It remains liable for double attestations at heights
+before the change.
+
+## Rotate the consensus key
+
+Allowed while Pending or Active and **not seated**, at most once every `KEY_ROTATION_COOLDOWN`
+epochs. You need a proof of possession by the new key over `"ROTATE" ‖ chainId ‖ operator`.
+Generate the new `priv_validator_key.json` on the node, produce the signature with your tooling,
+then:
+
+```bash
+cast send $STAKING 'rotateKey(bytes32,bytes)' <newKey> <pop> --ledger --rpc-url $RPC
+```
+
+Old keys are never reusable, and evidence signed by the old key still slashes.
+
+## Exit and withdraw
+
+```bash
+cast send $STAKING 'requestExit()' --ledger --rpc-url $RPC
+# after the next epoch end (and removal from the committee): Unbonding for UNBONDING_BLOCKS
+cast send $STAKING 'withdraw()' --ledger --rpc-url $RPC
+```
+
+Keep the node running until the validator has left the committee. Leaving earlier counts as
+downtime.
+
+## Upgrades
+
+Parameter and contract changes ship only as **chain upgrades**. Follow the network's upgrade
+announcements, and replace the binary at the announced height.

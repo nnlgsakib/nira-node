@@ -1,0 +1,243 @@
+[
+ {
+  "type": "function",
+  "name": "committeeSize",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "currentEpoch",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint32",
+    "internalType": "uint32"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "getCommittee",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "ids",
+    "type": "uint64[]",
+    "internalType": "uint64[]"
+   },
+   {
+    "name": "keys",
+    "type": "bytes32[]",
+    "internalType": "bytes32[]"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "initGenesis",
+  "inputs": [
+   {
+    "name": "ops",
+    "type": "address[]",
+    "internalType": "address[]"
+   },
+   {
+    "name": "keys",
+    "type": "bytes32[]",
+    "internalType": "bytes32[]"
+   },
+   {
+    "name": "duties",
+    "type": "address[]",
+    "internalType": "address[]"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bytes32[]",
+    "internalType": "bytes32[]"
+   },
+   {
+    "name": "",
+    "type": "address[]",
+    "internalType": "address[]"
+   }
+  ],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "lastDraw",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "epoch",
+    "type": "uint32",
+    "internalType": "uint32"
+   },
+   {
+    "name": "seed",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   },
+   {
+    "name": "added",
+    "type": "uint64[]",
+    "internalType": "uint64[]"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "lastDrawEpoch",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint32",
+    "internalType": "uint32"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "lastDrawSeed",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "onEpochEnd",
+  "inputs": [
+   {
+    "name": "",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bytes32[]",
+    "internalType": "bytes32[]"
+   },
+   {
+    "name": "",
+    "type": "address[]",
+    "internalType": "address[]"
+   }
+  ],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "seatedEpoch",
+  "inputs": [
+   {
+    "name": "",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint32",
+    "internalType": "uint32"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "event",
+  "name": "CommitteeChanged",
+  "inputs": [
+   {
+    "name": "epoch",
+    "type": "uint32",
+    "indexed": true,
+    "internalType": "uint32"
+   },
+   {
+    "name": "added",
+    "type": "uint64[]",
+    "indexed": false,
+    "internalType": "uint64[]"
+   },
+   {
+    "name": "removed",
+    "type": "uint64[]",
+    "indexed": false,
+    "internalType": "uint64[]"
+   },
+   {
+    "name": "deferred",
+    "type": "uint64[]",
+    "indexed": false,
+    "internalType": "uint64[]"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
+  "name": "CommitteeUnderfilled",
+  "inputs": [
+   {
+    "name": "epoch",
+    "type": "uint32",
+    "indexed": true,
+    "internalType": "uint32"
+   },
+   {
+    "name": "size",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   },
+   {
+    "name": "wanted",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "error",
+  "name": "ErrGenesis",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ErrNotAuthorized",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ErrNotSystem",
+  "inputs": []
+ }
+]

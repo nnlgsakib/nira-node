@@ -1,0 +1,367 @@
+[
+ {
+  "type": "function",
+  "name": "attest",
+  "inputs": [
+   {
+    "name": "id",
+    "type": "uint64",
+    "internalType": "uint64"
+   },
+   {
+    "name": "h",
+    "type": "uint64",
+    "internalType": "uint64"
+   },
+   {
+    "name": "blockHash",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   },
+   {
+    "name": "sig",
+    "type": "bytes",
+    "internalType": "bytes"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "checkpoint",
+  "inputs": [
+   {
+    "name": "h",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "tuple",
+    "internalType": "struct SystemFinality.Checkpoint",
+    "components": [
+     {
+      "name": "hash",
+      "type": "bytes32",
+      "internalType": "bytes32"
+     },
+     {
+      "name": "eligible",
+      "type": "uint32",
+      "internalType": "uint32"
+     },
+     {
+      "name": "attestCount",
+      "type": "uint32",
+      "internalType": "uint32"
+     },
+     {
+      "name": "isFinal",
+      "type": "bool",
+      "internalType": "bool"
+     },
+     {
+      "name": "budget",
+      "type": "uint128",
+      "internalType": "uint128"
+     }
+    ]
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "digest",
+  "inputs": [
+   {
+    "name": "h",
+    "type": "uint64",
+    "internalType": "uint64"
+   },
+   {
+    "name": "blockHash",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "domainSeparator",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "hasAttested",
+  "inputs": [
+   {
+    "name": "h",
+    "type": "uint64",
+    "internalType": "uint64"
+   },
+   {
+    "name": "id",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bool",
+    "internalType": "bool"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "lastFinal",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "lastFinalized",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "height",
+    "type": "uint64",
+    "internalType": "uint64"
+   },
+   {
+    "name": "hash",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "openCheckpoint",
+  "inputs": [
+   {
+    "name": "h",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "reportDoubleAttest",
+  "inputs": [
+   {
+    "name": "id",
+    "type": "uint64",
+    "internalType": "uint64"
+   },
+   {
+    "name": "h",
+    "type": "uint64",
+    "internalType": "uint64"
+   },
+   {
+    "name": "hashA",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   },
+   {
+    "name": "sigA",
+    "type": "bytes",
+    "internalType": "bytes"
+   },
+   {
+    "name": "hashB",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   },
+   {
+    "name": "sigB",
+    "type": "bytes",
+    "internalType": "bytes"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "event",
+  "name": "Attested",
+  "inputs": [
+   {
+    "name": "id",
+    "type": "uint64",
+    "indexed": true,
+    "internalType": "uint64"
+   },
+   {
+    "name": "height",
+    "type": "uint64",
+    "indexed": true,
+    "internalType": "uint64"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
+  "name": "CheckpointFinalized",
+  "inputs": [
+   {
+    "name": "height",
+    "type": "uint64",
+    "indexed": true,
+    "internalType": "uint64"
+   },
+   {
+    "name": "hash",
+    "type": "bytes32",
+    "indexed": false,
+    "internalType": "bytes32"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
+  "name": "CheckpointOpened",
+  "inputs": [
+   {
+    "name": "height",
+    "type": "uint64",
+    "indexed": true,
+    "internalType": "uint64"
+   },
+   {
+    "name": "hash",
+    "type": "bytes32",
+    "indexed": false,
+    "internalType": "bytes32"
+   },
+   {
+    "name": "eligible",
+    "type": "uint32",
+    "indexed": false,
+    "internalType": "uint32"
+   },
+   {
+    "name": "budget",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
+  "name": "DoubleAttestSlashed",
+  "inputs": [
+   {
+    "name": "id",
+    "type": "uint64",
+    "indexed": true,
+    "internalType": "uint64"
+   },
+   {
+    "name": "height",
+    "type": "uint64",
+    "indexed": true,
+    "internalType": "uint64"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "error",
+  "name": "ErrAlreadyAttested",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ErrAlreadyOpen",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ErrBadSig",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ErrNoBlockHash",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ErrNotAuthorized",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ErrNotCheckpoint",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ErrNotEligible",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ErrNotSystem",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ErrSameHash",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ErrTooOld",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ErrWindowClosed",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ErrWrongHash",
+  "inputs": []
+ }
+]

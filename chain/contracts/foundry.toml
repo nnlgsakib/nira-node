@@ -1,0 +1,32 @@
+[profile.default]
+src = "src"
+out = "out"
+libs = ["lib"]
+solc_version = "0.8.39"
+evm_version = "prague"   # cosmos/evm v0.7.4 default chain config: Prague on, Osaka off
+optimizer = true
+optimizer_runs = 200
+via_ir = true            # onEpochEnd needs it; IR codegen bug fixed in 0.8.34
+bytecode_hash = "none"   # reproducible predeploy bytecode
+remappings = [
+  "params/=src/params/mainnet/",
+  "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
+  "forge-std/=lib/forge-std/src/",
+]
+
+[fuzz]
+runs = 512
+
+[invariant]
+runs = 128
+depth = 64
+fail_on_revert = false
+
+# Devnet build: 7-seat committee, 60-block epochs (src/params/devnet). Never for testnet/mainnet.
+[profile.devnet]
+out = "out-devnet"
+remappings = [
+  "params/=src/params/devnet/",
+  "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
+  "forge-std/=lib/forge-std/src/",
+]

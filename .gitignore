@@ -1,0 +1,26 @@
+# not part of this repo
+/spike/
+/localnet/
+/localnet-*.log
+/localnet-summary.json
+
+# secrets
+*.key
+.env
+.env.*
+priv_validator_key.json
+node_key.json
+duty_key.json
+
+# binaries
+*.exe
+/chain/nirad
+
+# contracts build cache
+/chain/contracts/cache/
+/chain/contracts/out*/build-info/
+
+# docs site
+node_modules/
+/docs-site/build/
+/docs-site/.docusaurus/
