@@ -23,7 +23,7 @@ Served on `:26660/metrics` (CometBFT instrumentation, namespace `nira`). It is e
 | `nira_system_call_failures_total{call}` | counter | failed bridge system calls: any increase is a bug or an attack |
 | `nira_duties_total{call,result}` | counter | duty txs run in blocks (`attest`, `commit`, `reveal`, `unjailByDuty` × `ok`/`failed`) |
 | `nira_contract_events_total{contract,event}` | counter | system-contract events |
-| `nira_slashed_nira_total{kind}` | counter | NIRA slashed (`double_sign`, `double_attest`, `downtime`, `no_reveal`) |
+| `nira_slashed_nira_total{kind}` | counter | NIRA slashed (`double_sign`, `double_attest`, `downtime`, `no_reveal`, `inactivity`) |
 | `nira_validator_updates_total{change}` | counter | CometBFT validator set changes (`added`, `removed`) |
 
 ## CometBFT metrics (same namespace)

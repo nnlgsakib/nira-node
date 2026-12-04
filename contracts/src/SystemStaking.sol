@@ -2,7 +2,7 @@
 pragma solidity 0.8.39;
 
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
-import {Sys, Status, SlashKind, Validator, SystemBase, IStaking, IEd25519} from "./System.sol";
+import {Sys, Status, SlashKind, Validator, SystemBase, IStaking, IEd25519, IFinality} from "./System.sol";
 
 /// @title STAKE — validator registry (docs/spec/staking.md)
 /// Fixed bond, equal power, no delegation. Funds: balance == Σ bonds of non-withdrawn validators.
@@ -25,6 +25,7 @@ contract SystemStaking is SystemBase, ReentrancyGuardTransient, IStaking {
     error ErrWrongTopUp();
     error ErrTransfer();
     error ErrGenesis();
+    error ErrNotInactive();
 
     event Registered(uint64 indexed id, address indexed operator, bytes32 consPubKey, uint32 activationEpoch);
     event Activated(uint64 indexed id);
@@ -48,6 +49,8 @@ contract SystemStaking is SystemBase, ReentrancyGuardTransient, IStaking {
     mapping(address => uint64) public dutyRetiredAt; // height a duty address stopped being current (0 = current)
     mapping(uint32 => uint64[]) internal readyList; // draw epoch -> ids
     mapping(uint32 => uint32) public epochBlocks; // blocks recorded per epoch (downtime base)
+    mapping(uint64 => uint32) public lastAttestEpoch; // epoch of the last accepted attestation (inactivity rule)
+    uint64 public inactivityCursor; // last id checked by the epoch-end inactivity sweep
 
     // FIFO queues with head cursors; processed in bounded batches at epoch end.
     uint64[] internal activationQueue;
@@ -93,7 +96,9 @@ contract SystemStaking is SystemBase, ReentrancyGuardTransient, IStaking {
     /// so it enters the draw list one epoch ahead (spec: ready list locked before the seed exists).
     function markReady(uint64 id) external onlyFrom(Sys.FINALITY) {
         Validator storage v = validators[id];
-        uint32 drawEpoch = _epoch() + 1;
+        uint32 e = _epoch();
+        if (lastAttestEpoch[id] != e) lastAttestEpoch[id] = e; // every attester, seated or not
+        uint32 drawEpoch = e + 1;
         if (v.status != Status.Active || v.seated || v.readyEpoch == drawEpoch) return;
         v.readyEpoch = drawEpoch;
         readyList[drawEpoch].push(id);
@@ -164,6 +169,14 @@ contract SystemStaking is SystemBase, ReentrancyGuardTransient, IStaking {
         v.activeSince = uint64(block.number);
         activeCount += 1;
         emit Unjailed(id);
+    }
+
+    /// Anyone may jail an Active validator that attested no checkpoint during the last
+    /// INACTIVITY_EPOCHS completed epochs (Q18). Same rule as the epoch-end sweep; no slash.
+    function reportInactive(uint64 id) external {
+        uint32 e = _epoch();
+        if (e == 0 || !_inactive(id, e - 1)) revert ErrNotInactive();
+        _toReserve(_slash(id, 0, SlashKind.Inactivity, false));
     }
 
     // ------------------------------------------------------------------ system hooks (BRIDGE)
@@ -240,6 +253,8 @@ contract SystemStaking is SystemBase, ReentrancyGuardTransient, IStaking {
                 toReserve += _slash(id, Sys.SLASH_DOWNTIME_PPM, SlashKind.Downtime, false);
             }
         }
+        // S1b inactivity sweep (Q18): INACTIVITY_SCAN ids per epoch, wrapping over 1..lastId
+        toReserve += _sweepInactive(e);
         // S2 activations (FIFO, bounded per epoch)
         uint256 h = activationHead;
         uint256 end = h + Sys.MAX_ACTIVATIONS_PER_EPOCH;
@@ -316,6 +331,34 @@ contract SystemStaking is SystemBase, ReentrancyGuardTransient, IStaking {
     /// E2: slashed funds go to RESERVE, never burned (INV-TOKEN-1). RESERVE.receive() is empty.
     function _toReserve(uint256 amt) internal {
         if (amt != 0) _send(Sys.RESERVE, amt);
+    }
+
+    /// Active since before epoch e+1-INACTIVITY_EPOCHS began, and no attestation in epochs
+    /// e+1-INACTIVITY_EPOCHS .. e (e = last completed epoch). Pending/jailed/exiting: never.
+    /// Guard: the rule applies only if a checkpoint inside the window was finalized, i.e. more than
+    /// 2/3 of the pool could attest. A systemic failure (no checkpoints, a FINALITY bug) jails no one.
+    function _inactive(uint64 id, uint32 e) internal view returns (bool) {
+        if (e + 1 < Sys.INACTIVITY_EPOCHS) return false;
+        Validator storage v = validators[id];
+        uint32 first = e + 1 - Sys.INACTIVITY_EPOCHS; // first epoch of the window
+        return v.status == Status.Active && v.activeSince <= uint64(first) * Sys.EPOCH_LENGTH
+            && lastAttestEpoch[id] < first && _finalizedSince(first);
+    }
+
+    function _finalizedSince(uint32 first) internal view returns (bool) {
+        return IFinality(Sys.FINALITY).lastFinal() > uint64(first) * Sys.EPOCH_LENGTH;
+    }
+
+    function _sweepInactive(uint32 e) internal returns (uint256 toReserve) {
+        uint64 last = lastId;
+        if (last == 0 || e + 1 < Sys.INACTIVITY_EPOCHS || !_finalizedSince(e + 1 - Sys.INACTIVITY_EPOCHS)) return 0;
+        uint64 id = inactivityCursor;
+        uint256 n = Sys.INACTIVITY_SCAN < last ? Sys.INACTIVITY_SCAN : last;
+        for (uint256 i; i < n; ++i) {
+            id = id >= last ? 1 : id + 1;
+            if (_inactive(id, e)) toReserve += _slash(id, 0, SlashKind.Inactivity, false);
+        }
+        inactivityCursor = id;
     }
 
     // ------------------------------------------------------------------ views

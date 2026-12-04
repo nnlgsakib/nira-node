@@ -11,6 +11,8 @@ All parameters change only through a coordinated chain upgrade (ADR-0005). Heigh
 | P-STAKE-min_signed_ratio | STAKE | Ratio | 50% | 5% | 95% | of epoch blocks | upgrade | staking.md |
 | P-STAKE-jail_epochs | STAKE | Epoch | 24 | 1 | 720 | epochs | upgrade | staking.md |
 | P-STAKE-key_rotation_cooldown | STAKE | Epoch | 168 | 1 | 8,760 | epochs | upgrade | staking.md |
+| P-STAKE-inactivity_epochs | STAKE | Epoch | 2 | 1 | 24 | epochs | upgrade | staking.md |
+| P-STAKE-inactivity_scan | STAKE | uint | 256 | 1 | 4,096 | ids/epoch | upgrade | staking.md |
 | P-COMM-size | COMM | uint16 | 100 | 4 | 150 | seats | upgrade | committee.md |
 | P-COMM-rotation | COMM | uint16 | 25 | 0 | size/3 | seats/epoch | upgrade | committee.md |
 | P-COMM-max_change | COMM | uint16 | 33 | 1 | size/3 | seats/epoch | upgrade | committee.md |
@@ -38,7 +40,7 @@ All parameters change only through a coordinated chain upgrade (ADR-0005). Heigh
 | P-CONS-evidence_max_age_blocks | CONS | Height | 604,800 (14 d) | 100,800 | < unbonding | blocks | upgrade | consensus.md |
 | P-EXEC-evm_fork | EXEC | Enum | TBD (Q12) | — | — | — | upgrade | execution.md |
 | P-EXEC-chain_id | EXEC | uint64 | TBD (Q1) | — | — | — | constant | execution.md |
-| P-EXEC-min_base_fee | EXEC | Amount | 1 gwei (Q13) | 0.01 gwei | 1,000 gwei | wei/gas | upgrade | execution.md |
+| P-EXEC-min_base_fee | EXEC | Amount | 1 gwei (Q13; feemarket `min_gas_price` in genesis) | 0.01 gwei | 1,000 gwei | wei/gas | upgrade | execution.md |
 | P-EXEC-base_fee_change_denominator | EXEC | uint | 8 | 8 | 50 | — | upgrade | execution.md |
 | P-EXEC-max_tx_gas | EXEC | uint64 | 16,777,216 | 1,000,000 | max_block_gas | gas | upgrade | execution.md |
 

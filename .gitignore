@@ -26,3 +26,7 @@ node_modules/
 /docs-site/.docusaurus/
 __pycache__/
 /chain/
+
+# Foundry output: only the system contracts are needed (scripts/localnet.py predeploys them)
+/contracts/out*/*
+!/contracts/out*/System*.sol/

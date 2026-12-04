@@ -30,6 +30,8 @@ library Sys {
     uint256 internal constant MAX_ACTIVATIONS_PER_EPOCH = 100; // bounds epoch gas (spec deviation, see CHAIN.md)
     uint256 internal constant MAX_EXITS_PER_EPOCH = 100;
     uint256 internal constant MAX_EVIDENCE_PER_BLOCK = 16;
+    uint32 internal constant INACTIVITY_EPOCHS = 2; // Active with no attestation in this many full epochs => jailed (Q18)
+    uint256 internal constant INACTIVITY_SCAN = 256; // validators checked per epoch transition (bounded sweep)
 
     // --- COMM ----------------------------------------------------------------------------------
     uint256 internal constant COMM_SIZE = P.COMM_SIZE;
@@ -70,7 +72,8 @@ enum SlashKind {
     DoubleSign,
     DoubleAttest,
     Downtime,
-    NoReveal
+    NoReveal,
+    Inactivity
 }
 
 struct Validator {
@@ -121,7 +124,12 @@ interface ICommittee {
     function currentEpoch() external view returns (uint32);
 }
 
+interface IFinality {
+    function lastFinal() external view returns (uint64);
+}
+
 interface IRandom {
+    function mix() external view returns (bytes32);
     function finalizeSeed(uint32 e) external returns (bytes32);
     function initGenesis(bytes32 mix0) external;
 }

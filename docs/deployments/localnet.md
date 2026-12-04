@@ -64,3 +64,33 @@ Same topology without agent containers. Nodes 7–9 were registered from operato
 | Chaos | node5 stopped at 223 → id 6 missed its reveal: 1 % slash, jailed at 300 → restarted at 317 → operator `unjail()` with a 1,000 NIRA top-up at 368 → redrawn at 480 |
 | End state | all 10 nodes at 714–716; epoch 11; 10 active, all bonds 100,000; supply exactly 510,000,000 NIRA |
 | Logs | per-block `nira block` line; 63 ERR lines, all p2p dial/lookup noise at startup and around the node5 restart; no consensus or duty errors |
+
+### Run 3, extended soak: height 6,746 (2 h 16 min)
+Same network left running, no further intervention after the node5 chaos at heights 223–368.
+
+| Check | Result |
+|---|---|
+| Uptime | all 10 nodes and Prometheus up 2 h 16 min, healthy; 06:57 → 09:13 UTC |
+| Blocks | 6,746 blocks, mean 1.21 s (devnet `timeout_commit` 1 s); `nira_last_commit_signers` 7/7 |
+| Epochs | 112 epoch transitions, 0 failed (`failed_epoch_transitions` 0, `failed_block_calls` 0); transition gas 364,530 (cap 30 M) |
+| Rotation | 165 members added and 165 removed over 112 epochs; committee always 7 |
+| Duties (node0) | attest 2,232 / commit 790 / reveal 782, **0 failed** |
+| Finality | latest checkpoints 6,720 and 6,750 final with 10/10 attestations; lag 26 blocks |
+| Slashes | only the induced one: 1,000 NIRA `no_reveal` (id 6); no downtime or double-sign |
+| End state | 10/10 active, every bond 100,000; supply exactly 510,000,000 NIRA; 205,903 NIRA accrued, unclaimed |
+| Logs | 4–6 ERR lines per node, all p2p dial/peer errors from startup and the node5 restart; no panics |
+
+## Gap-closing run (2026-12-04)
+
+Docker localnet, devnet profile, 9 nodes (7 genesis validators, 2 registered at runtime), image built
+from the working tree. Fee floor 1 gwei: registrations paid 1 gwei + 1 wei.
+
+| Check | Result |
+|---|---|
+| Load (`go run ./scripts/loadtest`, one RPC node) | 150 tx/s offered: 9,000/9,000 included; 500 tx/s offered: 30,000/30,000 included, 0 rejected, 441 tx/s over the run incl. drain, 9.3 Mgas/s, inclusion p50 3.2 s / p99 3.6 s |
+| Inactivity | node8 (id 9, unseated) stopped at h≈40; jailed kind `inactivity`, 0 NIRA, bond intact; restarted, unjailed by duty at h≈360 |
+| Halt | 3 of 7 seated nodes stopped ⇒ height frozen at 375 |
+| Recovery | export at 375, `prepare` (initial height 377, no genesis validators), 7 of 9 Active signed; chain resumed at 377, committee = the 7 signers [1,2,3,4,5,8,9], supply exactly 510 M |
+| Recovery refused | 6 of 9 signatures: `recovery: 6 valid signatures, need more than 2/3 of 9 active validators`; one balance moved by 1 anira with all 7 signatures: `0 valid signatures` |
+| Restart from export | export at 431, all nodes reset, resumed at 432 with the same committee; checkpoints 450 and 480 final |
+| Offline through the halt | ids 6, 7 (never restarted) jailed after the restart with the 1 % missed-reveal slash (2,000 NIRA total), as specified |

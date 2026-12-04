@@ -1,7 +1,7 @@
 # Staking spec
 
 - Spec ID: STAKE
-- Version: 0.3 — 2026-12-04
+- Version: 0.4 — 2026-12-04
 - Status: specified
 - Mechanism skill: protocol-staking-validators
 - Requirements covered: R-F1, R-F2, R-F3, R-F5, R-F6, R-C3
@@ -135,8 +135,12 @@ op UnjailByDuty(caller)                 # zero-fee duty tx from the node (ADR-00
   checks: as Unjail with msg.value = 0, so only a slash-free jail (bond still full) qualifies
   effects/emits: as Unjail
 
-op Slash(target: ValidatorId, fraction: Ratio, kind: Enum{DoubleSign, DoubleAttest, Downtime, NoReveal}, tombstone: bool)
-  auth:   internal only (applyEvidence, FIN.ReportDoubleAttest, RAND hook, OnEpochEnd)
+op ReportInactive(id)                   # permissionless; same rule as hook step S1b, for ids the sweep has not reached
+  checks: e := currentEpoch ; e > 0 and Inactive(id, e − 1)        → ErrNotInactive
+  effects: Slash(id, 0, Inactivity, tombstone = false)             # jail only
+
+op Slash(target: ValidatorId, fraction: Ratio, kind: Enum{DoubleSign, DoubleAttest, Downtime, NoReveal, Inactivity}, tombstone: bool)
+  auth:   internal only (applyEvidence, FIN.ReportDoubleAttest, RAND hook, OnEpochEnd, ReportInactive)
   checks:
     C1  v.status ∉ {Withdrawn, Tombstoned}                         → no-op (idempotent)
   effects:
@@ -170,6 +174,13 @@ hook OnEpochEnd_Stake(e)          # called by COMM.OnEpochEnd before drawing
     S1  Downtime: for each member m seated for all of epoch e:
           if signedCount[(e, m)] < P-COMM-epoch_length * P-STAKE-min_signed_ratio:   # round DOWN threshold
              Slash(m, P-STAKE-slash_downtime, Downtime, tombstone = false)   # 0% default ⇒ jail only
+    S1b Inactivity (Q18): check at most P-STAKE-inactivity_scan ids from a wrapping cursor over 1..lastId;
+          jail (0%, kind Inactivity) every id with Inactive(id, e).
+        Inactive(id, e) := first := e + 1 − P-STAKE-inactivity_epochs ;
+          v.status == Active ∧ v.activeSince ≤ first · epoch_length ∧ lastAttestEpoch[id] < first
+          ∧ FIN.lastFinal > first · epoch_length        # a checkpoint finalized inside the window
+        The finality guard keeps a systemic failure (attestation path broken for everyone) from jailing the
+        whole pool: without finality nobody is inactive. lastAttestEpoch[id] is set by MarkReady (FIN).
     S2  Activation: validators with status Pending and activationEpoch == e+1 → Active, activeSince := blockHeight; activeCount += 1
         (iterated via an index list built at register; bounded by registrations in e)
     S3  Exits: for id in exitQueue where v.seated == false:
@@ -198,6 +209,8 @@ hook OnEpochEnd_Stake(e)          # called by COMM.OnEpochEnd before drawing
 | P-STAKE-min_signed_ratio | Ratio | 50% | 5% | 95% | of epoch blocks | chain upgrade | next epoch end |
 | P-STAKE-jail_epochs | Epoch | 24 (≈ 1 d) | 1 | 720 | epochs | chain upgrade | new jailings only |
 | P-STAKE-key_rotation_cooldown | Epoch | 168 (≈ 7 d) | 1 | 8,760 | epochs | chain upgrade | immediate |
+| P-STAKE-inactivity_epochs | Epoch | 2 | 1 | 24 | epochs | chain upgrade | next epoch end |
+| P-STAKE-inactivity_scan | uint | 256 | 1 | 4,096 | ids per epoch | chain upgrade | next epoch end |
 
 ## 8. Invariants
 | ID | Statement | Checked by |
@@ -283,6 +296,8 @@ Changing P-STAKE-bond requires an upgrade migration that tops up or refunds ever
 | A3 | Active, not seated | two accepted attestations in one epoch | listed once in readyList[e+1]; Pending or seated: not listed |
 | A9 | duty address = operator / zero / already used | Register or SetDuty | ErrBadDuty |
 | A10 | Jailed for downtime with full bond, jail over | UnjailByDuty from the duty address | Active; from any other address → ErrNotValidator |
+| A11 | Active, no attestation for 2 full epochs, a checkpoint finalized in that window | epoch end (or ReportInactive) | Jailed, kind Inactivity, bond intact; UnjailByDuty after jail period (localnet 2026-12-04) |
+| A12 | same, but no checkpoint finalized in the window | epoch end / ReportInactive | not jailed / ErrNotInactive |
 | A4 | Unbonding, height < end | Withdraw | ErrStillUnbonding |
 | A5 | Unbonding | double-sign evidence for past height arrives | slashed 100%, Tombstoned, withdraw gets 0 |
 | A6 | seated member signs 40% of epoch | epoch end | Jailed for 24 epochs, removed from committee |
@@ -294,5 +309,6 @@ Changing P-STAKE-bond requires an upgrade migration that tops up or refunds ever
 
 ## Changelog
 - 0.1 — initial
+- 0.4 — 2026-12-04 Q18 inactivity rule: lastAttestEpoch per validator, bounded sweep S1b with finality guard, permissionless ReportInactive, Slash kind Inactivity (0%, jail only). Tests: contracts/test/Inactivity.t.sol.
 - 0.3 — 2026-12-04 ADR-0013: duty address per validator (Register arg, SetDuty, dutyOwner, dutyRetiredAt); SignalReady removed, readiness via FIN → MarkReady; UnjailByDuty for slash-free jails.
 - 0.2 — 2026-12-04 implementation: activations/exits FIFO ≤ 100 per epoch; readyMark → per-validator readyEpoch; signedCount → per-validator (epoch, count); downtime base = recorded blocks; sticky `tombstoned` flag (docs/contracts-report.md §deviations 5–7). Code: chain/contracts/src/SystemStaking.sol

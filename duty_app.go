@@ -3,8 +3,10 @@ package nira
 import (
 	"errors"
 	"math/big"
+	"path/filepath"
 
 	abci "github.com/cometbft/cometbft/abci/types"
+	"github.com/cometbft/cometbft/p2p"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 
@@ -23,7 +25,9 @@ import (
 
 func (app *NiraApp) dutyChainID() *big.Int { return new(big.Int).SetUint64(app.evmChainID) }
 
-func (app *NiraApp) setupDuties(home string) {
+// setupDuties: the duty key is local (config/duty_key.json, guarded by data/duty_sign_state.json)
+// unless app.toml sets [nira] duty-signer = "tcp://host:port" and duty-signer-id = "<signer p2p id>".
+func (app *NiraApp) setupDuties(home, signerAddr, signerID string) {
 	app.dutyPool = &duty.Pool{
 		ChainID: app.dutyChainID(),
 		Height:  app.LastBlockHeight,
@@ -36,11 +40,29 @@ func (app *NiraApp) setupDuties(home string) {
 			return app.SysValSetKeeper.RunDuty(ctx, app.SysValSetKeeper.GetParams(ctx), d, false)
 		},
 	}
+	newSigner := func() (duty.Signer, error) {
+		if signerAddr != "" {
+			nk, err := p2p.LoadNodeKey(filepath.Join(home, "config", "node_key.json"))
+			if err != nil {
+				return nil, err
+			}
+			return duty.NewRemoteSigner(signerAddr, p2p.ID(signerID), nk.PrivKey)
+		}
+		k, err := duty.LoadOrCreateKey(duty.KeyFile(home))
+		if err != nil {
+			return nil, err
+		}
+		g, err := duty.LoadGuard(duty.GuardFile(home))
+		if err != nil {
+			return nil, err
+		}
+		return &duty.LocalSigner{Key: k, ChainID: app.dutyChainID(), Guard: g}, nil
+	}
 	app.dutyRunner = &duty.Runner{
-		KeyPath: duty.KeyFile(home),
-		ChainID: app.dutyChainID(),
-		Pool:    app.dutyPool,
-		Log:     app.Logger().With("module", "nira-duty"),
+		NewSigner: newSigner,
+		ChainID:   app.dutyChainID(),
+		Pool:      app.dutyPool,
+		Log:       app.Logger().With("module", "nira-duty"),
 		FinInterval: func() uint64 {
 			ctx, err := app.CreateQueryContext(0, false)
 			if err != nil {
@@ -154,6 +176,7 @@ func (app *NiraApp) FinalizeBlock(req *abci.RequestFinalizeBlock) (*abci.Respons
 }
 
 func (app *NiraApp) PreBlocker(ctx sdk.Context, req *abci.RequestFinalizeBlock) (*sdk.ResponsePreBlock, error) {
+	app.applyForks(ctx)
 	d, _ := duty.ForBlock(req.Txs, req.Height, app.dutyChainID())
 	app.SysValSetKeeper.SetBlockDuties(d)
 	return app.ModuleManager.PreBlock(ctx)

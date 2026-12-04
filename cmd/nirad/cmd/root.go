@@ -24,6 +24,7 @@ import (
 	"nira"
 	"nira/config"
 	"nira/duty"
+	"nira/x/sysvalset"
 
 	"cosmossdk.io/log/v2"
 	confixcmd "cosmossdk.io/tools/confix/cmd"
@@ -182,6 +183,7 @@ func initRootCmd(rootCmd *cobra.Command, evmApp *nira.NiraApp) {
 		pruning.Cmd(sdkAppCreator, defaultNodeHome),
 		snapshot.Cmd(sdkAppCreator),
 		duty.Cmd(),
+		sysvalset.RecoveryCmd(),
 	)
 
 	// add Cosmos EVM' flavored TM commands to start server, etc.

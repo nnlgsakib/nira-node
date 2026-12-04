@@ -20,6 +20,11 @@ Penalties fall into two classes:
 | **Double attest**: two checkpoint hashes for the same height | anyone, through `reportDoubleAttest` | signed by the duty key | 100 % | Tombstoned |
 | **Missed reveal**: committed but did not reveal | RANDOM, at the epoch end | contract state | 1 % | Jailed |
 | **Downtime**: signed < 50 % of an epoch's recorded blocks while seated for the whole epoch | STAKING, at the epoch end | `signCount` | 0 % | Jailed |
+| **Inactivity**: Active, no accepted attestation for 2 full epochs, while a checkpoint finalized in that window | STAKING, at the epoch end (256 ids per epoch), or anyone through `reportInactive(id)` | `lastAttestEpoch` | 0 % | Jailed |
+
+The inactivity rule keeps silent pool members from diluting the checkpoint quorum. It applies
+only if some checkpoint finalized inside the window: if attestations fail for everyone (a bug, a
+network-wide outage), nobody is jailed.
 
 Slashed funds go to RESERVE. They are not burned, so the supply invariant holds.
 
@@ -53,7 +58,7 @@ While jailed, a validator:
 
 | Case | Who acts | Call |
 |---|---|---|
-| Bond still full (downtime only) | the node, automatically | `unjailByDuty()` as a duty |
+| Bond still full (downtime, inactivity) | the node, automatically | `unjailByDuty()` as a duty |
 | Bond reduced (missed reveal) | the operator | `unjail()` with `msg.value = 100,000 − bond` |
 
 Both require `currentEpoch ≥ jailedUntilEpoch`. Afterwards the validator is Active again, with

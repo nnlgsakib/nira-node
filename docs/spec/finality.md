@@ -1,7 +1,7 @@
 # Checkpoint finality spec
 
 - Spec ID: FIN
-- Version: 0.3 — 2026-12-04
+- Version: 0.4 — 2026-12-04
 - Status: specified
 - Mechanism skill: protocol-consensus
 - Requirements covered: R-N7, R-N8
@@ -72,10 +72,13 @@ hook OpenCheckpoint(height)     # BRIDGE onBlock at height h+1 where h % P-FIN-i
 The node's duty runner signs `Attest` for each open checkpoint and submits it as a zero-fee duty tx (ADR-0013).
 
 ### Halt recovery (off-chain, ADR-0006 amended)
-If no block is committed for `P-FIN-halt_timeout` (wall-clock, operator procedure, not consensus):
-1. A deterministic tool reads state at the last committed height H, removes the entire current committee (Jailed, **no slash**: non-signing during a halt is not provable), and draws a new committee from Active, non-seated validators with `seed = keccak256(mix[currentEpoch] || "RECOVERY" || H)`.
-2. Validators sign EIP-712 `Recovery{chainId, height: H, appHash, newCommitteeHash}` with duty keys.
-3. With signatures from > 2/3 of activeCount at H, operators restart from exported state at initial height H+1 with the new committee. The tool rejects the restart file otherwise. No team key is involved.
+If no block is committed for `P-FIN-halt_timeout` (wall-clock, operator procedure, not consensus). Tool: `nirad recovery` (`x/sysvalset/recovery*.go`), contract side `COMMITTEE.recover`.
+1. Operators stop their nodes and `nirad export` the state at the last committed height H. `nirad recovery prepare --halt-height H` adds the record `sysvalset.recovery{halt_height: H, signatures: []}`, sets `initial_height = H+2` and empties the CometBFT genesis validators. H+1 is skipped: it was never committed but validators may have voted on it in the halted rounds, and their CometBFT sign state is reset by the restart.
+2. Each operator compares `nirad recovery hash` with their own `prepare` output and signs with the duty key (`nirad recovery sign`): `digest = keccak256("nira-recovery-v1" ‖ chainId(32) ‖ H(8) ‖ stateHash)`, `stateHash = sha256(canonical JSON of app_state with the signature list emptied)`. A signature over a different state recovers to an unknown address and does not count.
+3. Signatures are added to the file (`nirad recovery add-signatures`). At InitChain every node recovers the signers, keeps distinct Active validators, and requires `3·signers > 2·activeCount`; otherwise the node refuses to start.
+4. `COMMITTEE.recover(H, signers)` seats a committee drawn **only from the signers** (they proved they are online): partial Fisher–Yates over the sorted signer ids with `seed = keccak256(mix[currentEpoch] ‖ "RECOVERY" ‖ chainId ‖ H)`, `min(signers, P-COMM-size)` seats. Old members not drawn are unseated with **no jail and no slash** (non-signing during a halt is not provable); if they stay offline the inactivity rule (STAKE) jails them later. No team key is involved.
+
+Restart from export without a recovery record keeps the exported validator set (no `initGenesis`): used for planned restarts and halt-height upgrades.
 
 ## 6. Queries
 | Query | Inputs | Returns | Bound |
@@ -152,7 +155,7 @@ Signature aggregation (BLS) can replace per-validator Attest later without chang
 | A3 | attestation signed by wrong key | Attest | ErrBadSig |
 | A4 | two signed attestations, different hashes, same height | ReportDoubleAttest | tombstoned, bond to reserve |
 | A5 | attestations stop entirely | 10 intervals | blocks keep coming, lastFinal unchanged |
-| A6 | halt simulated | recovery tool with 2/3 signatures | network resumes at H+1 with new committee, old committee jailed, not slashed |
+| A6 | halt simulated (3 of 7 seated stopped) | recovery genesis with > 2/3 of Active signatures | network resumes at H+2, committee = signers, no slash; ≤ 2/3 or tampered state ⇒ node refuses to start (localnet 2026-12-04) |
 
 ## 15. Open questions
 - Q15 Operator-key rotation for attestation/withdraw keys (blocking: no).
@@ -160,4 +163,5 @@ Signature aggregation (BLS) can replace per-validator Attest later without chang
 ## Changelog
 - 0.1 — initial
 - 0.2 — 2026-12-04 implementation: checkpoint stores its attester budget; attestations tracked in per-checkpoint bitmaps; malformed signatures revert ErrBadSig (deviation 9). Code: SystemFinality.sol
+- 0.4 — 2026-12-04 halt recovery built: committee drawn from the signers, initial height H+2, keccak digest over the state hash, no jail for unseated members; restart from export keeps the set. Duty signer guard refuses a second hash per checkpoint height.
 - 0.3 — 2026-12-04 ADR-0013: attestations signed by the duty key, delivered as zero-fee duty txs; accepted attestation ⇒ STAKE.MarkReady; double-attest attribution via dutyOf(signer, height).

@@ -5,9 +5,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
+	"strings"
 
+	"cosmossdk.io/log/v2"
+	"github.com/cometbft/cometbft/p2p"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/crypto"
@@ -37,7 +41,7 @@ func Cmd() *cobra.Command {
 			return nil
 		},
 	})
-	var operator string
+	var operator, dutyFlag string
 	reg := &cobra.Command{
 		Use:   "register-tx",
 		Short: "Print the STAKING.register transaction for the operator wallet to sign and send (bond 100,000 NIRA)",
@@ -61,15 +65,23 @@ func Cmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			k, err := LoadOrCreateKey(KeyFile(home))
-			if err != nil {
-				return err
+			var dutyAddr common.Address
+			if dutyFlag != "" { // remote signer: the key lives on the signer host
+				if !common.IsHexAddress(dutyFlag) {
+					return fmt.Errorf("--duty: not an address")
+				}
+				dutyAddr = common.HexToAddress(dutyFlag)
+			} else {
+				k, err := LoadOrCreateKey(KeyFile(home))
+				if err != nil {
+					return err
+				}
+				dutyAddr = crypto.PubkeyToAddress(k.PublicKey)
 			}
 			op := common.HexToAddress(operator)
 			var pk [32]byte
 			copy(pk[:], cons.Public().(ed25519.PublicKey))
 			pop := ed25519.Sign(cons, ed25519pc.PoPMessage("REGISTER", evmID, op))
-			dutyAddr := crypto.PubkeyToAddress(k.PublicKey)
 			data, err := sysabi.StakingABI.Pack("register", pk, pop, dutyAddr)
 			if err != nil {
 				return err
@@ -84,8 +96,78 @@ func Cmd() *cobra.Command {
 	}
 	reg.Flags().StringVar(&operator, "operator", "", "operator address that will send the transaction (required)")
 	_ = reg.MarkFlagRequired("operator")
-	cmd.AddCommand(reg)
+	reg.Flags().StringVar(&dutyFlag, "duty", "", "duty address from `nirad duty address` on the remote signer host (default: this node's key)")
+	cmd.AddCommand(reg, signerCmd(), &cobra.Command{
+		Use:   "signer-id",
+		Short: "Print this signer's p2p ID (creates <home>/config/node_key.json if missing); nodes set it as duty-signer-id",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			home, _ := cmd.Flags().GetString("home")
+			nk, err := p2p.LoadOrGenNodeKey(filepath.Join(home, "config", "node_key.json"))
+			if err != nil {
+				return err
+			}
+			fmt.Println(nk.ID())
+			return nil
+		},
+	})
 	return cmd
+}
+
+// signerCmd is `nirad duty signer`: a remote signer holding the duty key and its guard (Q17).
+func signerCmd() *cobra.Command {
+	var listen, allow, chainID string
+	c := &cobra.Command{
+		Use:   "signer",
+		Short: "Run a remote duty signer: holds <home>/config/duty_key.json, serves the listed nodes",
+		Long: `Holds the duty key and the attestation guard on a separate host. Each node sets in app.toml:
+  [nira]
+  duty-signer = "tcp://<signer-host>:26659"
+  duty-signer-id = "<output of: nirad duty signer-id --home <signer-home>>"
+and the signer allows the nodes' p2p IDs (nirad comet show-node-id on each node). The link is
+encrypted and both sides are authenticated. Several nodes may share one signer for failover:
+the single guard keeps them from double-attesting.`,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			home, _ := cmd.Flags().GetString("home")
+			id, err := chainIDOf(chainID)
+			if err != nil {
+				return fmt.Errorf("--evm-chain-id: %w", err)
+			}
+			ids := map[p2p.ID]bool{}
+			for _, s := range strings.Split(allow, ",") {
+				if s = strings.TrimSpace(s); s != "" {
+					ids[p2p.ID(s)] = true
+				}
+			}
+			if len(ids) == 0 {
+				return fmt.Errorf("--allow: at least one node ID")
+			}
+			nk, err := p2p.LoadOrGenNodeKey(filepath.Join(home, "config", "node_key.json"))
+			if err != nil {
+				return err
+			}
+			k, err := LoadOrCreateKey(KeyFile(home))
+			if err != nil {
+				return err
+			}
+			g, err := LoadGuard(GuardFile(home))
+			if err != nil {
+				return err
+			}
+			ln, err := net.Listen("tcp", strings.TrimPrefix(listen, "tcp://"))
+			if err != nil {
+				return err
+			}
+			logger := log.NewLogger(os.Stderr)
+			s := &LocalSigner{Key: k, ChainID: id, Guard: g}
+			logger.Info("duty signer listening", "addr", ln.Addr(), "signer_id", nk.ID(), "duty_address", s.Address(), "evm_chain_id", id)
+			return Serve(ln, nk.PrivKey, ids, s, logger)
+		},
+	}
+	c.Flags().StringVar(&listen, "listen", "tcp://0.0.0.0:26659", "listen address")
+	c.Flags().StringVar(&allow, "allow", "", "comma-separated p2p IDs of the nodes allowed to connect (required)")
+	c.Flags().StringVar(&chainID, "evm-chain-id", "", "EVM chain id this signer signs for (required)")
+	_ = c.MarkFlagRequired("evm-chain-id")
+	return c
 }
 
 // LoadConsKey reads the ed25519 private key from a CometBFT priv_validator_key.json.

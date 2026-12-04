@@ -8,7 +8,7 @@
 ## Design constraints from the platform
 - **Genesis predeploys, not deployments.** Runtime code is placed at fixed addresses in genesis; constructors never run. Therefore no constructors, no immutables (checked by `scripts/localnet.py`), no proxies. OZ `EIP712` is not used (it caches the domain in immutables); the domain separator is computed per call.
 - **Parameters are constants** in `System.sol` (`library Sys`). A parameter change ships new code in a chain upgrade (ADR-0005), so there is no setter and no admin role anywhere.
-- **Bridge entry points** (`onlySystem`, `0xff…fe`, no key): `STAKING.recordSigners`, `STAKING.applyEvidence`, `COMMITTEE.onEpochEnd`, `COMMITTEE.initGenesis`, `FINALITY.openCheckpoint`. Contract-to-contract calls are restricted with `onlyFrom(<fixed address>)`.
+- **Bridge entry points** (`onlySystem`, `0xff…fe`, no key): `STAKING.recordSigners`, `STAKING.applyEvidence`, `COMMITTEE.onEpochEnd`, `COMMITTEE.initGenesis`, `COMMITTEE.recover`, `FINALITY.openCheckpoint`. Contract-to-contract calls are restricted with `onlyFrom(<fixed address>)`.
 
 | Contract | Address | Runtime size | sha256(runtime)[:16] |
 |---|---|---|---|
@@ -79,6 +79,12 @@ Aderyn: not run (not installed) — to do before audit.
   double-attest evidence attributes retired duty keys by height. New tests: `test_markReady_onceAndOnlyWhenDrawable`,
   `test_duty_bindingRules`, `test_unjailByDuty`, `test_dutyKey_onlyAndRotation`. **59 tests pass** (incl. invariants).
   Runtime sizes: STAKING 12,723 B, FINALITY 4,377 B, RANDOM 3,159 B (limit 24,576).
+- Gap closing (2026-12-04): STAKING inactivity rule (`lastAttestEpoch`, bounded sweep `INACTIVITY_SCAN` = 256 with a
+  finality guard, permissionless `reportInactive`, `SlashKind.Inactivity` at 0 %); COMMITTEE `recover(haltHeight,
+  signers)` (bridge entry point, InitChain of a recovery genesis only). New tests: `Inactivity.t.sol` (4),
+  `Recovery.t.sol` (3), `Scale.t.sol` (mainnet profile, cold storage via `vm.cool`: worst-case epoch transition
+  11,691,485 gas of the 30 M cap; `recordSigners` with 133 signers 795,505 gas of 3 M). **68 tests pass.**
+  Runtime sizes: STAKING 14,241 B, COMMITTEE 11,649 B, FINALITY 4,377 B, RANDOM 3,159 B, RESERVE 2,470 B (limit 24,576).
 
 ## Open before audit
 - Aderyn run; Halmos/symbolic check of `_uniform` and S6 caps.

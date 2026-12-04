@@ -74,8 +74,17 @@ func ConsAddr(pk []byte) []byte {
 }
 
 type GenesisState struct {
-	Params     Params   `json:"params"`
-	Validators []Member `json:"validators"`
+	Params     Params    `json:"params"`
+	Validators []Member  `json:"validators"`
+	Recovery   *Recovery `json:"recovery,omitempty"` // halt recovery restart (docs/spec/finality.md §5)
+}
+
+// Recovery marks a restart from exported state after a halt at HaltHeight. Signatures are
+// duty-key signatures (65 bytes, hex) over RecoveryDigest; InitGenesis requires more than 2/3
+// of the Active pool and redraws the committee from the signers (COMMITTEE.recover).
+type Recovery struct {
+	HaltHeight int64    `json:"halt_height"`
+	Signatures []string `json:"signatures"`
 }
 
 func DefaultGenesis() *GenesisState {

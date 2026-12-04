@@ -2,6 +2,8 @@ package nira
 
 import (
 	"encoding/json"
+
+	"cosmossdk.io/math"
 	ed25519pc "nira/precompiles/ed25519"
 
 	feemarkettypes "github.com/cosmos/evm/x/feemarket/types"
@@ -20,7 +22,11 @@ func NewEVMGenesisState() *evmtypes.GenesisState {
 	return gs
 }
 
-// NewFeeMarketGenesisState: EIP-1559 base fee on (fees go to RESERVE, not burned).
+// NewFeeMarketGenesisState: EIP-1559 base fee on (fees go to RESERVE, not burned), with a
+// floor of 1 gwei (Q13): the base fee falls ±12.5 % per block and would otherwise decay toward
+// zero on an idle chain, making spam free.
 func NewFeeMarketGenesisState() *feemarkettypes.GenesisState {
-	return feemarkettypes.DefaultGenesisState()
+	gs := feemarkettypes.DefaultGenesisState()
+	gs.Params.MinGasPrice = math.LegacyNewDec(1_000_000_000) // 1 gwei
+	return gs
 }

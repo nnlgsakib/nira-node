@@ -27,11 +27,14 @@ import (
 )
 
 const (
-	MaxPerBlock = 256     // duties per block (execution bound: MaxPerBlock * Gas)
-	Gas         = 500_000 // gas cap per duty call; attest uses ~110k
-	TTL         = 30      // validUntil may be at most this many blocks ahead
-	maxData     = 512     // attest calldata is 324 bytes
-	headerLen   = 8 + 8 + 20 + 65
+	MaxPerBlock = 256 // duties per block (execution bound: MaxPerBlock * Gas)
+	// MaxPerSigner bounds one duty key per block. An honest node has at most attest (two
+	// checkpoints overlapping), commit, reveal and unjail due at once.
+	MaxPerSigner = 8
+	Gas          = 500_000 // gas cap per duty call; attest uses ~110k
+	TTL          = 30      // validUntil may be at most this many blocks ahead
+	maxData      = 512     // attest calldata is 324 bytes
+	headerLen    = 8 + 8 + 20 + 65
 )
 
 var Magic = []byte{0x00, 'N', 'I', 'R', 'A', 'D', 'T', '1'}
@@ -69,8 +72,11 @@ func Sign(key *ecdsa.PrivateKey, chainID *big.Int, validUntil uint64, to common.
 	if err != nil {
 		return nil, err
 	}
-	out := append(append(append(append(append([]byte{}, Magic...), be64(validUntil)...), to.Bytes()...), sig...), data...)
-	return out, nil
+	return envelope(sig, validUntil, to, data), nil
+}
+
+func envelope(sig []byte, validUntil uint64, to common.Address, data []byte) []byte {
+	return append(append(append(append(append([]byte{}, Magic...), be64(validUntil)...), to.Bytes()...), sig...), data...)
 }
 
 // Parse checks everything that needs no state: format, allowlist, signature (low-s only).
@@ -99,8 +105,11 @@ func Parse(bz []byte, chainID *big.Int) (*Duty, error) {
 }
 
 // Live: may run at height h (not expired, not too far ahead).
-func (d *Duty) Live(h int64) bool {
-	return h > 0 && d.ValidUntil >= uint64(h) && d.ValidUntil <= uint64(h)+TTL
+func (d *Duty) Live(h int64) bool { return Live(d.ValidUntil, h) }
+
+// Live: a duty with this validUntil may be included at height h.
+func Live(validUntil uint64, h int64) bool {
+	return h > 0 && validUntil >= uint64(h) && validUntil <= uint64(h)+TTL
 }
 
 // ForBlock returns the duties a block at height h runs, in block order: valid, live, distinct,
@@ -108,17 +117,19 @@ func (d *Duty) Live(h int64) bool {
 // same list. ok=false means the block breaks the duty rules (ProcessProposal rejects it).
 func ForBlock(txs [][]byte, h int64, chainID *big.Int) (out []*Duty, ok bool) {
 	seen := map[common.Hash]bool{}
+	per := map[common.Address]int{}
 	ok = true
 	for _, bz := range txs {
 		if !Is(bz) {
 			continue
 		}
 		d, err := Parse(bz, chainID)
-		if err != nil || !d.Live(h) || seen[d.Key()] || len(out) == MaxPerBlock {
+		if err != nil || !d.Live(h) || seen[d.Key()] || len(out) == MaxPerBlock || per[d.Signer] == MaxPerSigner {
 			ok = false
 			continue
 		}
 		seen[d.Key()] = true
+		per[d.Signer]++
 		out = append(out, d)
 	}
 	return out, ok

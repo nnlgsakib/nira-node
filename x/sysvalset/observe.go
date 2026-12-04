@@ -38,7 +38,7 @@ var (
 	mSlashed      = promauto.NewCounterVec(prometheus.CounterOpts{Namespace: "nira", Name: "slashed_nira_total", Help: "NIRA slashed to the reserve"}, []string{"kind"})
 	mValUpdates   = promauto.NewCounterVec(prometheus.CounterOpts{Namespace: "nira", Name: "validator_updates_total", Help: "CometBFT validator set changes"}, []string{"change"})
 	mDuties       = promauto.NewCounterVec(prometheus.CounterOpts{Namespace: "nira", Name: "duties_total", Help: "Duty txs executed in blocks"}, []string{"call", "result"})
-	slashKinds    = []string{"double_sign", "double_attest", "downtime", "no_reveal"}
+	slashKinds    = []string{"double_sign", "double_attest", "downtime", "no_reveal", "inactivity"}
 	weiPerNira    = new(big.Float).SetFloat64(1e18)
 )
 

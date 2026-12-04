@@ -465,6 +465,19 @@
  },
  {
   "type": "function",
+  "name": "inactivityCursor",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
   "name": "keyOwner",
   "inputs": [
    {
@@ -502,6 +515,25 @@
     "name": "ops",
     "type": "address[]",
     "internalType": "address[]"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "lastAttestEpoch",
+  "inputs": [
+   {
+    "name": "",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint32",
+    "internalType": "uint32"
    }
   ],
   "stateMutability": "view"
@@ -651,6 +683,19 @@
   ],
   "outputs": [],
   "stateMutability": "payable"
+ },
+ {
+  "type": "function",
+  "name": "reportInactive",
+  "inputs": [
+   {
+    "name": "id",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
  },
  {
   "type": "function",
@@ -1064,6 +1109,11 @@
  {
   "type": "error",
   "name": "ErrNotAuthorized",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "ErrNotInactive",
   "inputs": []
  },
  {

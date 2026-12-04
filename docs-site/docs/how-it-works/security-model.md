@@ -70,10 +70,11 @@ Other mechanisms keep the sample close to the pool:
 | Item | Status |
 |---|---|
 | Last-revealer bias in the beacon | accepted and priced; a threshold-signature beacon (BLS or drand) is a possible upgrade that only replaces the seed input |
-| Inactive non-seated validators dilute the checkpoint quorum | an inactivity rule is planned before mainnet |
-| Halt recovery when > 1/3 of the committee is permanently gone | specified as an off-chain procedure signed by > 2/3 of the pool; tooling not yet built |
-| Duty key in a plain file | a remote signer (KMS) is planned, like tmkms for consensus keys |
-| Upgrades without on-chain governance | coordinated halt-height and binary-swap procedure |
+| Inactive validators dilute the checkpoint quorum | jailed after 2 silent epochs (inactivity rule), only while finality works |
+| Halt when > 1/3 of the committee is permanently gone | `nirad recovery`: restart at H+2, committee drawn from > 2/3 of the pool that signed the exported state |
+| Duty key on the node | local key with a double-attestation guard, or `nirad duty signer` on a separate host; an HSM/KMS backend is not built |
+| Upgrades without on-chain governance | forks compiled into the binary and scheduled by height; operators install the release before the fork height |
+| No external audit yet | contracts, x/sysvalset and the duty path need one before mainnet |
 
 ## Operational security for validators
 
@@ -81,5 +82,5 @@ Other mechanisms keep the sample close to the pool:
 |---|---|
 | Operator key | hardware wallet; never on the server |
 | Consensus key | on the node, or in a remote signer; never run two nodes with the same key (that is a double sign) |
-| Duty key | on the node, backed up with the consensus key; replace it with `setDuty` if exposed |
+| Duty key | on the node or in `nirad duty signer`; keep `data/duty_sign_state.json` with it (it is the double-attest guard); never let two signers hold the same key; replace it with `setDuty` if exposed |
 | Node | Linux, firewall the RPC ports, use sentry nodes for P2P on large deployments |

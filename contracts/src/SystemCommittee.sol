@@ -8,9 +8,11 @@ import {Sys, Status, SystemBase, IStaking, ICommittee, IRandom, IReserve} from "
 /// keys into CometBFT validator updates (power 1). Any revert rolls the whole transition back.
 contract SystemCommittee is SystemBase, ICommittee {
     error ErrGenesis();
+    error ErrRecovery();
 
     event CommitteeChanged(uint32 indexed epoch, uint64[] added, uint64[] removed, uint64[] deferred);
     event CommitteeUnderfilled(uint32 indexed epoch, uint256 size, uint256 wanted);
+    event Recovered(uint32 indexed epoch, uint64 haltHeight, bytes32 seed, uint64[] seated);
 
     /// Epoch counter of the contracts. Advances only on a successful transition, so a failed
     /// transition extends the epoch instead of desynchronising the contracts.
@@ -33,6 +35,59 @@ contract SystemCommittee is SystemBase, ICommittee {
         committee = ids;
         IRandom(Sys.RANDOM).initGenesis(keccak256(abi.encodePacked("GENESIS", block.chainid)));
         return IStaking(Sys.STAKING).keysOf(ids);
+    }
+
+    /// Halt recovery (docs/spec/finality.md §5). Called once by the bridge at InitChain of a restart
+    /// from exported state, after it verified duty-key signatures from more than 2/3 of the Active
+    /// pool over the recovery digest. The committee is redrawn from those signers only (they proved
+    /// they are online), with seed = keccak(mix ‖ "RECOVERY" ‖ chainId ‖ haltHeight). Members who
+    /// did not sign are unseated without penalty; no slash, no jail. signers: ascending ids.
+    function recover(uint64 haltHeight, uint64[] calldata signers)
+        external
+        onlySystem
+        returns (bytes32[] memory, address[] memory)
+    {
+        IStaking st = IStaking(Sys.STAKING);
+        Status[] memory status = st.statusOf(signers);
+        uint64[] memory cand = new uint64[](signers.length);
+        uint256 n;
+        for (uint256 i; i < signers.length; ++i) {
+            if (i > 0 && signers[i] <= signers[i - 1]) revert ErrRecovery(); // unique, ascending
+            if (status[i] == Status.Active) cand[n++] = signers[i];
+        }
+        if (n == 0) revert ErrRecovery();
+        bytes32 seed = keccak256(abi.encodePacked(IRandom(Sys.RANDOM).mix(), "RECOVERY", block.chainid, haltHeight));
+        uint256 size = _min(n, Sys.COMM_SIZE);
+        for (uint256 i; i < size; ++i) {
+            uint256 j = i + _uniform(keccak256(abi.encodePacked(seed, i)), n - i); // partial Fisher-Yates
+            (cand[i], cand[j]) = (cand[j], cand[i]);
+        }
+        uint64[] memory next = _sortedPrefix(cand, size);
+
+        uint32 e = currentEpoch;
+        uint64[] memory old = committee;
+        uint64[] memory prev = lastRemoved;
+        // members leaving now, plus the previous transition's leavers: still paid for blocks they
+        // signed this epoch (_settle), each id once and never if seated again
+        uint64[] memory removed = new uint64[](old.length + prev.length);
+        uint256 nr;
+        for (uint256 i; i < old.length + prev.length; ++i) {
+            uint64 id = i < old.length ? old[i] : prev[i - old.length];
+            if (!_has(next, next.length, id) && !_has(removed, nr, id)) removed[nr++] = id;
+        }
+        assembly ("memory-safe") {
+            mstore(removed, nr)
+        }
+        st.setSeated(old, false);
+        st.setSeated(next, true);
+        for (uint256 i; i < next.length; ++i) {
+            seatedEpoch[next[i]] = e + 1; // not judged for downtime in the epoch of the halt
+        }
+        committee = next;
+        lastRemoved = removed;
+        emit CommitteeChanged(e, next, removed, new uint64[](0));
+        emit Recovered(e, haltHeight, seed, next);
+        return st.keysOf(next);
     }
 
     /// @dev The epoch argument from the bridge is advisory; the contracts use currentEpoch.
@@ -232,6 +287,13 @@ contract SystemCommittee is SystemBase, ICommittee {
             }
             out[j] = x;
         }
+    }
+
+    function _has(uint64[] memory a, uint256 len, uint64 x) internal pure returns (bool) {
+        for (uint256 i; i < len; ++i) {
+            if (a[i] == x) return true;
+        }
+        return false;
     }
 
     function _min(uint256 a, uint256 b) internal pure returns (uint256) {

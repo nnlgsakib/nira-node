@@ -120,11 +120,13 @@ validators, more than N/3 × 100,000 NIRA), regardless of which validators held 
 
 ## Known limits
 
-- **Inactive pool members dilute the quorum.** An Active validator that stops attesting still
-  counts in `eligible`. If more than 1/3 of the pool goes silent, checkpoints stop finalizing,
-  although blocks keep being produced. An inactivity rule for non-seated validators is planned
-  before mainnet.
+- **Inactive pool members dilute the quorum until jailed.** An Active validator that stops
+  attesting counts in `eligible` for up to two epochs; then the
+  [inactivity rule](slashing-and-jailing#fault-table) jails it. If more than 1/3 of the pool goes
+  silent at once, checkpoints stop finalizing (blocks continue), and the rule does not fire,
+  because it requires a finalized checkpoint in the window.
 - **Halt recovery.** If more than 1/3 of the committee is offline, block production halts (see
-  [Consensus](consensus)). The specification defines an off-chain recovery procedure in which
-  more than 2/3 of the pool sign a new committee from the exported state. Its tooling is not yet
-  built.
+  [Consensus](consensus)). Operators export the state at the halt height H, sign it with their
+  duty keys, and restart at H+2 with a committee drawn only from the signers. The restart needs
+  signatures from more than 2/3 of the Active pool; every node checks them at start. See the
+  [recovery runbook](../validators/halt-recovery).

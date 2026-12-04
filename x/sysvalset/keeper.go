@@ -63,6 +63,7 @@ const bridgeABIJSON = `[
  {"type":"function","name":"recordSigners","stateMutability":"nonpayable","inputs":[{"name":"height","type":"uint64"},{"name":"signers","type":"address[]"}],"outputs":[]},
  {"type":"function","name":"onEpochEnd","stateMutability":"nonpayable","inputs":[{"name":"epoch","type":"uint64"}],"outputs":[{"name":"keys","type":"bytes32[]"},{"name":"operators","type":"address[]"}]},
  {"type":"function","name":"initGenesis","stateMutability":"nonpayable","inputs":[{"name":"operators","type":"address[]"},{"name":"keys","type":"bytes32[]"},{"name":"duties","type":"address[]"}],"outputs":[{"name":"keys","type":"bytes32[]"},{"name":"operators","type":"address[]"}]},
+ {"type":"function","name":"recover","stateMutability":"nonpayable","inputs":[{"name":"haltHeight","type":"uint64"},{"name":"signers","type":"uint64[]"}],"outputs":[{"name":"keys","type":"bytes32[]"},{"name":"operators","type":"address[]"}]},
  {"type":"function","name":"applyEvidence","stateMutability":"nonpayable","inputs":[{"name":"offenders","type":"address[]"}],"outputs":[]},
  {"type":"function","name":"openCheckpoint","stateMutability":"nonpayable","inputs":[{"name":"height","type":"uint64"}],"outputs":[]}
 ]`
@@ -81,6 +82,8 @@ type Keeper struct {
 	accounts     AccountKeeper
 	bank         BankKeeper
 	duties       []*duty.Duty // this block's duty txs, set by the app's PreBlocker
+	recoveryHash [32]byte     // InitChain only: RecoveryStateHash of the genesis app_state
+	chainID      *big.Int     // InitChain only: EVM chain id (recovery digest)
 }
 
 func NewKeeper(ss store.KVStoreService, ak AccountKeeper, bk BankKeeper) *Keeper {

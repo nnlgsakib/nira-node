@@ -5,8 +5,8 @@
 ## Status
 - Mode: production
 - Phase: build
-- Last updated: 2026-12-04 by build-node-software
-- Next step: `quality-testing` — longer localnet soak + chaos (partitions, 1/3 offline, double-sign evidence), Aderyn + symbolic checks; then `ops-infrastructure` for testnet `nira_9988992-1` (Linux hosts, sentry nodes, alerting from docs/api.md)
+- Last updated: 2026-12-04 (gap closing: recovery, inactivity, forks, duty signer)
+- Next step: external audit (contracts + x/sysvalset + duty), multi-host testnet `nira_9988992-1` on Linux (`ops-infrastructure`), genesis ceremony (`ops-launch`). Code-side gaps closed 2026-12-04: inactivity rule, halt recovery, height-scheduled forks, duty signer guard + remote signer, per-signer duty limits, 1 gwei fee floor, load test (localnet: 500 tx/s offered, all included, p99 3.6 s)
 
 ## Idea
 Full text: docs/idea.md.
@@ -80,7 +80,7 @@ Detail: docs/spec/architecture.md
 | Staking registry, jail, slash (STAKE) | protocol-staking-validators | [staking.md](docs/spec/staking.md) v0.2 | built | `SystemStaking.sol` @0x…1000; tests [report](docs/contracts-report.md); `register` with ed25519 PoP works on chain |
 | Committee selection (COMM) | protocol-staking-validators | [committee.md](docs/spec/committee.md) v0.2 | built | `SystemCommittee.sol` @0x…1001; epoch gas 10.3 M worst case |
 | Randomness (RAND) | protocol-randomness | [randomness.md](docs/spec/randomness.md) v0.2 | built | `SystemRandom.sol` @0x…1002; commit-reveal by in-node duties on localnet |
-| Checkpoint finality & halt recovery (FIN) | protocol-consensus | [finality.md](docs/spec/finality.md) v0.2 | built | `SystemFinality.sol` @0x…1003; in-node duties attest (zero fee), checkpoints finalized on localnet; halt-recovery tool todo |
+| Checkpoint finality & halt recovery (FIN) | protocol-consensus | [finality.md](docs/spec/finality.md) v0.4 | built | `SystemFinality.sol` @0x…1003; in-node duties attest (zero fee); `nirad recovery` + `COMMITTEE.recover` — localnet halt (3/7 seated down) recovered at H+2 with 7/9 signatures; ≤ 2/3 or tampered state refused |
 | Reserve & rewards (TOKEN) | protocol-tokenomics | [tokenomics.md](docs/spec/tokenomics.md) v0.2 | built | `SystemReserve.sol` @0x…1004; supply 510 M held on devnet |
 | Consensus bridge (BRIDGE) | protocol-state-execution | [bridge.md](docs/spec/bridge.md) v0.2 | built | `x/sysvalset`: genesis via initGenesis, signers, evidence (chunked), checkpoints, epoch updates, V1–V4, fee sweep |
 | Consensus config (CONS) | protocol-consensus | [consensus.md](docs/spec/consensus.md) | built | 10-node Docker localnet: rotation, jail/unjail, finality ([record](docs/deployments/localnet.md)) |
@@ -119,14 +119,14 @@ Registries: [parameters](docs/spec/parameters.md) (37) · [invariants](docs/spec
 - [ ] Q9 Genesis validator set (from admin allocation) (blocking: no, ops-launch)
 - [ ] Q10 Team: Go + Solidity (assumed); timeline, audit budget still open (blocking: no)
 - [x] Q11 Admin allocation in one admin address, distributed later by the admin (user, ADR-0012)
-- [ ] Q12 EVM fork: Osaka (cosmos/evm chain config has OsakaTime) — confirm in spike (blocking: no)
-- [ ] Q13 Min base fee (proposed 1 gwei) (blocking: no)
+- [x] Q12 EVM fork: Prague (cosmos/evm v0.7.4 default, Osaka off); contracts compiled for prague. Osaka later via a scheduled fork (`upgrades.go`)
+- [x] Q13 Min base fee 1 gwei: feemarket `min_gas_price` in genesis defaults (`genesis.go`)
 - [x] Q14 ed25519-verify precompile @0x…0E25 built (`precompiles/ed25519`, active via genesis `active_static_precompiles`)
 - [x] Q15 Operator-key rotation: not needed on the server; the node uses a separate duty key, replaceable with `setDuty` (ADR-0013)
-- [ ] Q17 Remote signer (KMS) for the duty key, like tmkms for the consensus key (blocking: no, before mainnet)
-- [ ] Q18 Inactivity rule for Active non-committee validators that stop attesting: they keep diluting the finality quorum (blocking: no, before mainnet)
+- [x] Q17 Remote signer for the duty key: `nirad duty signer` over SecretConnection, IDs pinned both ways, guard on the signer (`duty/remote.go`); local key guarded by `data/duty_sign_state.json`. HSM/KMS backend still open
+- [x] Q18 Inactivity rule: no attestation for 2 full epochs while a checkpoint finalized ⇒ jail, 0% (STAKE S1b, `reportInactive`); verified on localnet
 - [ ] Q16 stack-cosmos-evm adapter verified on v0.6.0; refresh for v0.7.4 via build-stack-adapter (blocking: no)
-- [ ] Q17 Upgrade trigger without x/gov: halt-height + binary swap runbook (blocking: no, ops-upgrades)
+- [x] Q19 Upgrade trigger without x/gov: forks compiled into the binary, scheduled by height (`upgrades.go`, `SetSystemCode` for contract fixes); runbook in docs-site validators/upgrades
 
 ## Risks
 | ID | Risk | Likelihood | Impact | Mitigation | Owner skill |
@@ -136,7 +136,7 @@ Registries: [parameters](docs/spec/parameters.md) (37) · [invariants](docs/spec
 | K3 | Invalid/duplicate key or empty set reaches consensus ⇒ halt | low | critical | BRIDGE V1–V4 validation, keep previous set; PoP + uniqueness in STAKE | protocol-state-execution |
 | K4 | Seed manipulation biases committee selection | medium | medium | Commit-reveal, 1% slash + jail per withheld reveal, list locked one epoch ahead; full finality pool-wide | protocol-randomness |
 | K5 | System-call gas blowup | low | high | All loops bounded by params; 30 M epoch gas; fuzz | quality-testing |
-| K6 | No admin key ⇒ bug fix needs coordinated upgrade | medium | high | Audits, formal checks, upgrade runbook | ops-upgrades |
+| K6 | No admin key ⇒ bug fix needs coordinated upgrade | medium | high | Audits, formal checks; height-scheduled forks with `SetSystemCode` (`upgrades.go`) + runbook | ops-upgrades |
 | K7 | Long-range attack using exited keys | low | high | Unbonding 21 d > evidence age 14 d; state sync from finalized checkpoint | protocol-staking-validators |
 | K8 | Attestation txs consume block space | low | low | ≤ 3,570 validators by supply ⇒ ≤ 12 tx/block | protocol-state-execution |
 | K9 | **Admin wallet holds 70% of supply** ⇒ can bond > 2/3 of the pool and control committee and full finality; chain is admin-trusted until distributed | high | critical | Accepted by user (ADR-0012): publish admin address + distribution plan; explorer shows every operator's bond | protocol-tokenomics |

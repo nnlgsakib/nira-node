@@ -58,8 +58,10 @@ func LoadOrCreateKey(path string) (*ecdsa.PrivateKey, error) {
 
 // Runner performs this node's duties after every committed block, inside the node process.
 type Runner struct {
-	KeyPath     string // loaded (or created) at the first commit, so CLI commands never touch it
-	Key         *ecdsa.PrivateKey
+	// NewSigner opens the duty key (local file + guard, or remote signer) at the first commit, so
+	// CLI commands never touch it. Retried after every commit until it succeeds.
+	NewSigner   func() (Signer, error)
+	Signer      Signer
 	ChainID     *big.Int
 	Pool        *Pool
 	Log         log.Logger
@@ -67,32 +69,33 @@ type Runner struct {
 	// View calls a system contract view on the latest committed state.
 	View func(to common.Address, a abi.ABI, method string, args ...any) ([]any, error)
 
-	once   sync.Once
-	wake   chan struct{}
-	me     common.Address
-	warned map[string]bool
+	once    sync.Once
+	wake    chan struct{}
+	initErr string
+	me      common.Address
+	warned  map[string]bool
 }
 
 // Notify is called after each commit; never blocks consensus.
 func (r *Runner) Notify() {
-	r.once.Do(func() {
-		if r.Key == nil {
-			k, err := LoadOrCreateKey(r.KeyPath)
-			if err != nil {
-				r.Log.Error("validator duties disabled: duty key", "path", r.KeyPath, "err", err)
-				return
+	if r.Signer == nil {
+		s, err := r.NewSigner()
+		if err != nil {
+			if err.Error() != r.initErr { // log each new error once, keep retrying
+				r.initErr = err.Error()
+				r.Log.Error("validator duties waiting: duty signer", "err", err)
 			}
-			r.Key = k
+			return
 		}
+		r.Signer = s
+	}
+	r.once.Do(func() {
 		r.wake = make(chan struct{}, 1)
-		r.me = crypto.PubkeyToAddress(r.Key.PublicKey)
+		r.me = r.Signer.Address()
 		r.warned = map[string]bool{}
 		r.Log.Info("validator duties enabled", "duty_address", r.me)
 		go r.loop()
 	})
-	if r.wake == nil {
-		return
-	}
 	select {
 	case r.wake <- struct{}{}:
 	default:
@@ -138,12 +141,16 @@ func (r *Runner) tick() error {
 
 	if v.Seated { // randomness: commit for e+1, reveal for e (secret re-derivable after a restart)
 		if out, err := r.View(sysabi.Random, sysabi.RandomABI, "hasCommitted", e+1, id); err == nil && !out[0].(bool) {
-			r.send(h, sysabi.Random, sysabi.RandomABI, "commit", crypto.Keccak256Hash(r.secret(e+1).Bytes(), be64(id), be32(e+1)))
+			if s, err := r.Signer.Secret(e + 1); err == nil {
+				r.send(h, sysabi.Random, sysabi.RandomABI, "commit", crypto.Keccak256Hash(s.Bytes(), be64(id), be32(e+1)))
+			}
 		}
 	}
 	if out, err := r.View(sysabi.Random, sysabi.RandomABI, "commits", e, id); err == nil && out[0].([32]byte) != ([32]byte{}) {
 		if rv, err := r.View(sysabi.Random, sysabi.RandomABI, "revealed", e, id); err == nil && !rv[0].(bool) {
-			r.send(h, sysabi.Random, sysabi.RandomABI, "reveal", r.secret(e))
+			if s, err := r.Signer.Secret(e); err == nil {
+				r.send(h, sysabi.Random, sysabi.RandomABI, "reveal", s)
+			}
 		}
 	}
 	if status == "active" {
@@ -188,15 +195,11 @@ func (r *Runner) attest(h int64, id uint64, v sysabi.Validator) {
 	if abi.ConvertType(out[0], &c); c.Hash == ([32]byte{}) {
 		return
 	}
-	if out, err = r.View(sysabi.Finality, sysabi.FinalityABI, "digest", cp, c.Hash); err != nil {
-		return
-	}
-	d := out[0].([32]byte)
-	sig, err := crypto.Sign(d[:], r.Key)
+	sig, err := r.Signer.SignAttestation(cp, c.Hash)
 	if err != nil {
+		r.Log.Error("attestation not signed", "height", cp, "err", err)
 		return
 	}
-	sig[64] += 27
 	r.send(h, sysabi.Finality, sysabi.FinalityABI, "attest", id, cp, c.Hash, sig)
 }
 
@@ -206,10 +209,13 @@ func (r *Runner) send(h int64, to common.Address, a abi.ABI, method string, args
 		r.Log.Error("duty pack", "method", method, "err", err)
 		return
 	}
-	bz, err := Sign(r.Key, r.ChainID, uint64(h)+TTL/2, to, data)
+	validUntil := uint64(h) + TTL/2
+	sig, err := r.Signer.SignEnvelope(validUntil, to, data)
 	if err != nil {
+		r.Log.Error("duty not signed", "duty", method, "err", err)
 		return
 	}
+	bz := envelope(sig, validUntil, to, data)
 	switch err := r.Pool.Add(bz); {
 	case err == nil:
 		r.Log.Info("duty queued", "duty", method, "height", h)
@@ -224,11 +230,6 @@ func (r *Runner) once1(key, msg string, kv ...any) {
 		r.warned[key] = true
 		r.Log.Warn(msg, kv...)
 	}
-}
-
-// secret for epoch e: derived from the duty key, unknown to anyone else, bound to the network.
-func (r *Runner) secret(e uint32) common.Hash {
-	return crypto.Keccak256Hash(crypto.FromECDSA(r.Key), []byte("nira-rand"), common.BigToHash(r.ChainID).Bytes(), be32(e))
 }
 
 func be32(x uint32) []byte { return []byte{byte(x >> 24), byte(x >> 16), byte(x >> 8), byte(x)} }

@@ -63,8 +63,19 @@ func (am AppModule) InitGenesis(ctx sdk.Context, _ codec.JSONCodec, bz json.RawM
 	}
 	set := gs.Validators
 	if gs.Params.CommitteeContract != "" {
-		var err error
-		if set, err = k.InitChainSet(ctx, gs.Params, gs.Validators); err != nil {
+		restart, err := k.contractsInitialized(ctx)
+		switch {
+		case err != nil:
+		case gs.Recovery != nil && !restart:
+			err = fmt.Errorf("recovery needs exported state")
+		case gs.Recovery != nil:
+			set, err = k.Recover(ctx, gs.Params, *gs.Recovery) // halt recovery: new committee
+		case restart:
+			// restart from export: the contracts already hold the committee; keep the exported set
+		default:
+			set, err = k.InitChainSet(ctx, gs.Params, gs.Validators) // new chain
+		}
+		if err != nil {
 			panic(fmt.Errorf("sysvalset genesis: %w", err))
 		}
 	}

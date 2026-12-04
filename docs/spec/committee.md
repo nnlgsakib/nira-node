@@ -1,7 +1,7 @@
 # Committee spec
 
 - Spec ID: COMM
-- Version: 0.2 — 2026-12-04
+- Version: 0.3 — 2026-12-04
 - Status: specified
 - Mechanism skill: protocol-staking-validators (+ protocol-randomness for the seed)
 - Requirements covered: R-F2, R-F4, R-N2, R-N3
@@ -71,6 +71,20 @@ pure uniform(x: Hash, n) → [0, n):
 
 If the ready list is smaller than `need`, the committee keeps the rotation members (no forced rotation without a replacement) and stays below size until more validators signal ready. If the pool is ≤ P-COMM-size and all are ready, every Active validator is seated (plain BFT).
 
+```
+hook Recover(haltHeight, signers: List<ValidatorId> ascending, distinct)   # BRIDGE at InitChain of a recovery genesis (FIN §5)
+  auth:   SYSTEM_CALLER                                              → ErrNotSystem
+  checks: signers strictly ascending; at least one Active signer     → ErrRecovery
+  effects:
+    cand := [id ∈ signers : status(id) == Active]
+    seed := keccak256(mix[currentEpoch] ‖ "RECOVERY" ‖ chainId ‖ haltHeight)
+    next := sorted(first min(|cand|, P-COMM-size) of a partial Fisher–Yates shuffle of cand by seed)
+    removed := (committee ∪ lastRemoved) \ next ; unseat removed (no jail, no slash); seat next (seatedEpoch = e+1)
+  emits:  CommitteeChanged, Recovered{epoch, haltHeight, seed, seated}
+  returns: consensus keys of next (BRIDGE validates V1–V4 and hands them to CometBFT)
+```
+Bound: |signers| ≤ activeCount; gas cap 200 M (one call at InitChain, not per block).
+
 ## 6. Queries
 | Query | Inputs | Returns | Bound |
 |---|---|---|---|
@@ -116,10 +130,12 @@ stateDiagram-v2
 |---|---|---|
 | CommitteeChanged | epoch, added[], removed[], deferred[] | OnEpochEnd |
 | CommitteeUnderfilled | epoch, size, wanted | ready list too small |
+| Recovered | epoch, haltHeight, seed, seated[] | Recover |
 
 | Error | Raised by | Meaning |
 |---|---|---|
-| ErrNotSystem | OnEpochEnd | caller ≠ SYSTEM_CALLER |
+| ErrNotSystem | OnEpochEnd, Recover | caller ≠ SYSTEM_CALLER |
+| ErrRecovery | Recover | signers not ascending/distinct, or none Active |
 
 ## 11. Interactions
 | Other component | Calls / is called | Data | Failure handling |
@@ -156,4 +172,5 @@ Changing size/epoch length is done at an epoch boundary in the upgrade handler. 
 
 ## Changelog
 - 0.1 — initial
+- 0.3 — 2026-12-04 Recover hook for halt recovery (committee drawn from recovery signers). Tests: contracts/test/Recovery.t.sol.
 - 0.2 — 2026-12-04 implementation: S6 forced removal counts drawn replacements toward min_size; pendingRemoval derived from status; contract epoch advances only on success; A3 superseded by INV-COMM-4 (≤ 33 additions/epoch) (deviations 1–4). Code: SystemCommittee.sol

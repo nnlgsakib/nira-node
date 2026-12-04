@@ -10,7 +10,11 @@ title: nirad CLI
 | `nirad init <moniker> --chain-id <id>` | create a home; derives the EVM chain id |
 | `nirad start` | run the node (consensus, EVM, APIs and validator duties) |
 | `nirad duty address` | print the node's duty address (creates `config/duty_key.json`) |
-| `nirad duty register-tx --operator <addr>` | print the `STAKING.register` transaction for the operator wallet |
+| `nirad duty register-tx --operator <addr> [--duty <addr>]` | print the `STAKING.register` transaction for the operator wallet (`--duty`: key held by a remote signer) |
+| `nirad duty signer --evm-chain-id <n> --allow <node-ids> [--listen tcp://0.0.0.0:26659]` | run a [remote duty signer](../validators/remote-signer) |
+| `nirad duty signer-id` | print the signer's p2p ID (nodes set it as `duty-signer-id`) |
+| `nirad recovery prepare <exported.json> --halt-height H [-o out]` | turn an export into a [recovery genesis](../validators/halt-recovery) |
+| `nirad recovery hash <file>` / `sign <file>` / `add-signatures <file> <sig>…` | compare, sign (duty key) and collect recovery signatures |
 | `nirad genesis validate-genesis` | check `genesis.json` |
 | `nirad comet show-node-id` / `show-validator` | P2P id / consensus public key |
 | `nirad status` | node status |
@@ -29,8 +33,9 @@ Common flags: `--home <dir>` (default `~/.nira`), `--log_level`, `--log_format j
 |---|---|---|
 | `config/priv_validator_key.json` | **yes** | consensus key: back up, never run two nodes with it |
 | `config/duty_key.json` | **yes** | duty key: back up with the consensus key |
-| `config/node_key.json` | low | P2P identity |
+| `config/node_key.json` | low | P2P identity; also authenticates the node to a remote duty signer |
 | `data/priv_validator_state.json` | — | double-sign protection state; keep with the key |
+| `data/duty_sign_state.json` | — | double-attest guard: checkpoint hashes the duty key signed; keep with the duty key |
 | `config/genesis.json`, `config.toml`, `app.toml`, `client.toml` | no | configuration |
 
 ## Localnet generator

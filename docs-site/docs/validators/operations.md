@@ -70,5 +70,5 @@ downtime.
 
 ## Upgrades
 
-Parameter and contract changes ship only as **chain upgrades**. Follow the network's upgrade
-announcements, and replace the binary at the announced height.
+Parameter and contract changes ship only as **chain upgrades** (forks scheduled by height in the
+binary). See [Upgrades](upgrades).

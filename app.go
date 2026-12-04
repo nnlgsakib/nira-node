@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math/big"
 	"os"
 	goruntime "runtime"
 
@@ -418,6 +419,9 @@ func (app *NiraApp) InitChainer(ctx sdk.Context, req *abci.RequestInitChain) (*a
 	}
 	if err := app.UpgradeKeeper.SetModuleVersionMap(ctx, app.ModuleManager.GetVersionMap()); err != nil {
 		panic(err)
+	}
+	if h, err := sysvalset.RecoveryStateHash(req.AppStateBytes); err == nil { // halt-recovery restart
+		app.SysValSetKeeper.SetRecovery(h, new(big.Int).SetUint64(app.evmChainID))
 	}
 	return app.ModuleManager.InitGenesis(ctx, app.appCodec, genesisState)
 }

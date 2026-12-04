@@ -13,7 +13,10 @@ var (
 	ErrFull  = errors.New("duty: pool full")
 )
 
-const maxPool = 8192
+const (
+	maxPool      = 8192
+	maxPerSigner = 2 * MaxPerSigner // one duty key cannot crowd out the others
+)
 
 // Pool is the node-local duty mempool. Duties are admitted only if they run successfully on the
 // latest state (Check), so a peer cannot fill it with duties that would do nothing; they leave it
@@ -23,14 +26,16 @@ type Pool struct {
 	Check   func(*Duty) error // runs the call on the latest state without committing
 	Height  func() int64      // latest committed height
 
-	mu    sync.Mutex
-	byKey map[common.Hash]entry
-	fresh [][]byte // admitted since the last Reap (gossip)
+	mu       sync.Mutex
+	byKey    map[common.Hash]entry
+	bySigner map[common.Address]int
+	fresh    [][]byte // admitted since the last Reap (gossip)
 }
 
 type entry struct {
-	bz    []byte
-	until uint64
+	bz     []byte
+	until  uint64
+	signer common.Address
 }
 
 func (p *Pool) Add(bz []byte) error {
@@ -43,7 +48,7 @@ func (p *Pool) Add(bz []byte) error {
 	}
 	p.mu.Lock()
 	_, known := p.byKey[d.Key()]
-	full := len(p.byKey) >= maxPool
+	full := len(p.byKey) >= maxPool || p.bySigner[d.Signer] >= maxPerSigner
 	p.mu.Unlock()
 	if known {
 		return ErrKnown
@@ -57,12 +62,16 @@ func (p *Pool) Add(bz []byte) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.byKey == nil {
-		p.byKey = map[common.Hash]entry{}
+		p.byKey, p.bySigner = map[common.Hash]entry{}, map[common.Address]int{}
 	}
 	if _, known = p.byKey[d.Key()]; known {
 		return ErrKnown
 	}
-	p.byKey[d.Key()] = entry{bz, d.ValidUntil}
+	if len(p.byKey) >= maxPool || p.bySigner[d.Signer] >= maxPerSigner { // re-check under the lock
+		return ErrFull
+	}
+	p.byKey[d.Key()] = entry{bz, d.ValidUntil, d.Signer}
+	p.bySigner[d.Signer]++
 	p.fresh = append(p.fresh, bz)
 	return nil
 }
@@ -80,13 +89,15 @@ func (p *Pool) Reap() [][]byte {
 func (p *Pool) Select(h int64, maxBytes int64) (out [][]byte, size int64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	per := map[common.Address]int{}
 	for _, e := range p.byKey {
 		if len(out) == MaxPerBlock {
 			break
 		}
-		if e.until < uint64(h) || size+int64(len(e.bz)) > maxBytes {
+		if !Live(e.until, h) || size+int64(len(e.bz)) > maxBytes || per[e.signer] == MaxPerSigner {
 			continue
 		}
+		per[e.signer]++
 		out = append(out, e.bz)
 		size += int64(len(e.bz))
 	}
@@ -98,11 +109,20 @@ func (p *Pool) Update(h int64, included []*Duty) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for _, d := range included {
-		delete(p.byKey, d.Key())
+		p.drop(d.Key())
 	}
 	for k, e := range p.byKey {
 		if e.until <= uint64(h) {
-			delete(p.byKey, k)
+			p.drop(k)
+		}
+	}
+}
+
+func (p *Pool) drop(k common.Hash) {
+	if e, ok := p.byKey[k]; ok {
+		delete(p.byKey, k)
+		if p.bySigner[e.signer]--; p.bySigner[e.signer] <= 0 {
+			delete(p.bySigner, e.signer)
 		}
 	}
 }
