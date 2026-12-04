@@ -94,3 +94,60 @@ from the working tree. Fee floor 1 gwei: registrations paid 1 gwei + 1 wei.
 | Recovery refused | 6 of 9 signatures: `recovery: 6 valid signatures, need more than 2/3 of 9 active validators`; one balance moved by 1 anira with all 7 signatures: `0 valid signatures` |
 | Restart from export | export at 431, all nodes reset, resumed at 432 with the same committee; checkpoints 450 and 480 final |
 | Offline through the halt | ids 6, 7 (never restarted) jailed after the restart with the 1 % missed-reveal slash (2,000 NIRA total), as specified |
+
+## Chaos run (2026-12-04)
+
+Docker localnet, devnet profile, 9 nodes, 7 genesis validators (all seated).
+
+| Fault injected | Result |
+|---|---|
+| Partition: 2 of 7 validators disconnected (`docker network disconnect`) for 30 s | majority kept committing (31 → 42); minority stalled at 31; after reconnecting, all nodes had identical block and app hashes at h=53 |
+| Partition: 3 of 7 disconnected (4/7 left, below 2/3) | both sides stopped at 62 (no fork); after reconnecting, blocks resumed by themselves (85 within 40 s), identical hashes |
+| Double sign: validator 2's consensus key copied to a second node | CometBFT `DuplicateVoteEvidence` at h=120; validator 2 tombstoned, 100,000 NIRA to RESERVE, removed from the committee and the CometBFT set (6) at the next epoch |
+| Double attest: validator 4's duty key signed two hashes for checkpoint 180, reported by an unrelated account through `reportDoubleAttest` | validator 4 tombstoned, 100,000 NIRA to RESERVE; the same signatures reported for another id revert |
+| After all four | committee of 5 kept finalizing checkpoints (210, 240: 5/5); supply exactly 510,000,000; no panic, consensus failure or app-hash mismatch in any node log |
+
+## Halt tolerance run (2026-12-05)
+
+Docker localnet, devnet profile (committee 7, epoch 60, `EVICT_AFTER` 15), 11 nodes, 7 genesis validators;
+`[nira] recovery-halt-timeout = "60s"`; Docker restart policy as the supervisor.
+
+| Step | Result |
+|---|---|
+| Eviction: validator 3 stopped | replaced by validator 8 at block 202 (15 blocks after its last signature), not jailed; a second eviction in the same epoch used the rest of the budget and the epoch-end draw at 240 changed nothing (max_change 2); finality kept going, 7/7 attesting |
+| Lock: node1 isolated from the network | after 60 s it exported, voted and locked (`priv_validator_state` height 2⁶³−1); CometBFT refused to sign (`height regression. Got 215, last height 9223372036854775807`); on reconnect it saw a block above H, restored the real state (height 181), deleted the recovery files, restarted and signed again (7/7) |
+| Halt: 4 of 7 seated validators stopped at H = 214 | every running node exported the same state hash (`0x1d722a8d292f…`); 7 of 11 Active voted: no quorum (needs > 2/3), all stayed locked and waiting |
+| Quorum: node1 started | 8 votes; every voting node wrote the recovered genesis and restarted into it at H+2 = 216; seated [1, 2, 3, 8, 9, 10, 11] drawn from the whole Active pool |
+| Late nodes: the 3 nodes down for the whole vote started | each caught up to H, timed out, voted, received the quorum from the relayed votes and joined the recovered chain; all 11 nodes identical block and app hash at 852 |
+| After | supply exactly 510,000,000; checkpoint 840 final, 7/7 signing; offline validators 4, 5, 6 jailed (missed reveal for the commits made before the halt) |
+
+Found and fixed during the run:
+- the first build drew the recovered committee from the signers, so a node that counted its own late vote got
+  a different validator set (`validator address mismatch`) and could not sync; `recover` now draws from the whole
+  Active pool, so any valid signature set gives the same chain (INV-COMM-9);
+- after a restart without a new block the SDK query context has no height; recovery views read at H explicitly
+  (`Explorer.ViewAt`);
+- validator 7 voted but reached the quorum 4 minutes after the others (it missed the last votes) and arrived after
+  the epoch's reveal window: 1 % missed-reveal slash. A node now gossips every vote once more and waits 5 s before
+  it restarts on the quorum. Not re-run since; listed as a residual risk.
+
+ERC-20 load (`--erc20`, mainnet profile, during the soak below): 24,000/24,000 transfers applied at 80/s
+on top of 100 native tx/s, 179 tx/s mixed, inclusion p50 3.1 s / p95 6.3 s (2 s blocks).
+
+## Mainnet-profile soak (2026-12-04 22:03 – 2026-12-05 01:07)
+
+Docker Desktop (one Windows host), mainnet profile (committee 100, epoch 1,800, checkpoint interval 300), 9 nodes,
+7 genesis validators + 2 registered during the run. 9 rounds × 20 min of `scripts/loadtest` at 100 native tx/s
+(40 senders), one random node restarted between rounds (node7 ×3, node3 ×2, node6 ×2, node4, node8).
+
+| Result | Value |
+|---|---|
+| Transactions | 1,080,000 sent, 0 rejected, all included (plus 24,000 ERC-20 transfers in round 1) |
+| Throughput / latency per round | 99.3–99.5 tx/s, 2.09 Mgas/s; inclusion p50 3.12–3.16 s, p95 3.18–3.26 s, p99 6.34–6.39 s |
+| Block time | 4,711 blocks in 3 h 4 min: 2.34 s average (`timeout_commit` 2 s plus execution of ~200 tx per block on a shared host) |
+| Finality | every checkpoint final; last 4,500 with 9/9 attestations (quorum 7) |
+| Supply | exactly 510,000,000 NIRA at the end (reserve grew by the fees of 1.1 M transactions) |
+| Logs | no panic, consensus failure or app-hash mismatch on any node; ERR lines are peer disconnects and shutdowns of the restarted nodes |
+
+Found: a stopped node printed the full CLI usage after `Error: context canceled`; fixed (`SilenceUsage` once the
+arguments are parsed).

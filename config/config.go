@@ -44,7 +44,7 @@ func InitAppConfig(denom string, evmChainID uint64) (string, interface{}) {
 	rpcCfg := cosmosevmserverconfig.DefaultJSONRPCConfig()
 	rpcCfg.Enable = true
 	rpcCfg.EnableIndexer = true
-	rpcCfg.API = []string{"eth", "net", "web3", "txpool", "nira"}
+	rpcCfg.API = []string{"eth", "net", "web3", "txpool", "nira", "nirasys"} // nirasys after eth: it extends eth_*
 
 	customAppConfig := EVMAppConfig{
 		Config:  *srvCfg,

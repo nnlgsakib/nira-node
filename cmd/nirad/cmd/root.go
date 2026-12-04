@@ -87,8 +87,9 @@ func NewRootCmd() *cobra.Command {
 
 	rootCmd := &cobra.Command{
 		Use:   "nirad",
-		Short: "exemplary Cosmos EVM app",
+		Short: "Nira Chain node",
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			cmd.SilenceUsage = true // arguments parsed: a runtime error (e.g. shutdown) is not a usage error
 			// set the default command outputs
 			cmd.SetOut(cmd.OutOrStdout())
 			cmd.SetErr(cmd.ErrOrStderr())
@@ -193,6 +194,21 @@ func initRootCmd(rootCmd *cobra.Command, evmApp *nira.NiraApp) {
 		appExport,
 		addModuleInitFlags,
 	)
+
+	// halt recovery runs its restart-time steps before CometBFT loads (x/sysvalset/recovery_auto.go)
+	for _, c := range rootCmd.Commands() {
+		if c.Name() == "start" {
+			prev := c.PreRunE
+			c.PreRunE = func(cmd *cobra.Command, args []string) error {
+				if prev != nil {
+					if err := prev(cmd, args); err != nil {
+						return err
+					}
+				}
+				return nira.RecoveryPreStart(cmd)
+			}
+		}
+	}
 
 	// add Cosmos EVM key commands
 	rootCmd.AddCommand(

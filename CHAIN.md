@@ -5,7 +5,7 @@
 ## Status
 - Mode: production
 - Phase: build
-- Last updated: 2026-12-04 (gap closing: recovery, inactivity, forks, duty signer)
+- Last updated: 2026-12-05 (halt tolerance: mid-epoch eviction, automatic halt recovery)
 - Next step: external audit (contracts + x/sysvalset + duty), multi-host testnet `nira_9988992-1` on Linux (`ops-infrastructure`), genesis ceremony (`ops-launch`). Code-side gaps closed 2026-12-04: inactivity rule, halt recovery, height-scheduled forks, duty signer guard + remote signer, per-signer duty limits, 1 gwei fee floor, load test (localnet: 500 tx/s offered, all included, p99 3.6 s)
 
 ## Idea
@@ -77,10 +77,10 @@ Detail: docs/spec/architecture.md
 ## Components
 | Component | protocol-* skill | Spec | Status | Evidence |
 |---|---|---|---|---|
-| Staking registry, jail, slash (STAKE) | protocol-staking-validators | [staking.md](docs/spec/staking.md) v0.2 | built | `SystemStaking.sol` @0x…1000; tests [report](docs/contracts-report.md); `register` with ed25519 PoP works on chain |
-| Committee selection (COMM) | protocol-staking-validators | [committee.md](docs/spec/committee.md) v0.2 | built | `SystemCommittee.sol` @0x…1001; epoch gas 10.3 M worst case |
+| Staking registry, jail, slash (STAKE) | protocol-staking-validators | [staking.md](docs/spec/staking.md) v0.5 | built | `SystemStaking.sol` @0x…1000; tests [report](docs/contracts-report.md); `register` with ed25519 PoP works on chain |
+| Committee selection (COMM) | protocol-staking-validators | [committee.md](docs/spec/committee.md) v0.4 | built | `SystemCommittee.sol` @0x…1001; epoch gas 11.7 M worst case; mid-epoch eviction (150 missed blocks, 1:1 replacement, evict 4.8 M worst case) |
 | Randomness (RAND) | protocol-randomness | [randomness.md](docs/spec/randomness.md) v0.2 | built | `SystemRandom.sol` @0x…1002; commit-reveal by in-node duties on localnet |
-| Checkpoint finality & halt recovery (FIN) | protocol-consensus | [finality.md](docs/spec/finality.md) v0.4 | built | `SystemFinality.sol` @0x…1003; in-node duties attest (zero fee); `nirad recovery` + `COMMITTEE.recover` — localnet halt (3/7 seated down) recovered at H+2 with 7/9 signatures; ≤ 2/3 or tampered state refused |
+| Checkpoint finality & halt recovery (FIN) | protocol-consensus | [finality.md](docs/spec/finality.md) v0.5 | built | automatic recovery (consensus-key lock, vote gossip, quorum > 2/3 pool and > 1/3 halted committee) verified on localnet 2026-12-05; `SystemFinality.sol` @0x…1003; in-node duties attest (zero fee); `nirad recovery` + `COMMITTEE.recover` — localnet halt (3/7 seated down) recovered at H+2 with 7/9 signatures; ≤ 2/3 or tampered state refused |
 | Reserve & rewards (TOKEN) | protocol-tokenomics | [tokenomics.md](docs/spec/tokenomics.md) v0.2 | built | `SystemReserve.sol` @0x…1004; supply 510 M held on devnet |
 | Consensus bridge (BRIDGE) | protocol-state-execution | [bridge.md](docs/spec/bridge.md) v0.2 | built | `x/sysvalset`: genesis via initGenesis, signers, evidence (chunked), checkpoints, epoch updates, V1–V4, fee sweep |
 | Consensus config (CONS) | protocol-consensus | [consensus.md](docs/spec/consensus.md) | built | 10-node Docker localnet: rotation, jail/unjail, finality ([record](docs/deployments/localnet.md)) |
@@ -132,7 +132,7 @@ Registries: [parameters](docs/spec/parameters.md) (37) · [invariants](docs/spec
 | ID | Risk | Likelihood | Impact | Mitigation | Owner skill |
 |---|---|---|---|---|---|
 | K1 | Attacker wins ≥ 1/3 of a committee by luck and breaks fast finality | low | medium | Full finality from whole pool (ADR-0006); double-sign slashing; bridges/exchanges use `finalized` | protocol-consensus |
-| K2 | Committee stalls (> 1/3 offline/refusing) ⇒ chain halts | low | high | Partial rotation, readiness check, pool-signed recovery that jails the stuck committee (FIN §5) | ops-launch |
+| K2 | Committee stalls (> 1/3 offline/refusing) ⇒ chain halts | low | high | Partial rotation, readiness check, mid-epoch eviction of silent members, automatic pool-signed recovery after 30 min (FIN §5) | ops-launch |
 | K3 | Invalid/duplicate key or empty set reaches consensus ⇒ halt | low | critical | BRIDGE V1–V4 validation, keep previous set; PoP + uniqueness in STAKE | protocol-state-execution |
 | K4 | Seed manipulation biases committee selection | medium | medium | Commit-reveal, 1% slash + jail per withheld reveal, list locked one epoch ahead; full finality pool-wide | protocol-randomness |
 | K5 | System-call gas blowup | low | high | All loops bounded by params; 30 M epoch gas; fuzz | quality-testing |
@@ -147,4 +147,4 @@ Registries: [parameters](docs/spec/parameters.md) (37) · [invariants](docs/spec
 | K10 | Admin wallet key compromise ⇒ 357 M stolen / chain takeover | medium | critical | Accepted (ADR-0012): single key on a hardware wallet, never on a server, never an operator key | ops-launch |
 
 ## Production readiness
-See docs/readiness.md (not yet created)
+See [docs/readiness.md](docs/readiness.md): not ready — blockers B1 audit, B2 multi-host testnet, B3 genesis ceremony, B4 admin-allocation plan; code-side checks complete.

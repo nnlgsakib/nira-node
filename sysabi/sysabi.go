@@ -9,6 +9,7 @@ import (
 
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/common/hexutil"
 )
 
 //go:embed *.json
@@ -71,6 +72,7 @@ type Validator struct {
 	UnbondEndHeight    uint64
 	SignEpoch          uint32
 	SignCount          uint32
+	LastSigned         uint64
 	Duty               common.Address
 }
 
@@ -82,4 +84,24 @@ func StatusName(s uint8) string {
 		return StatusNames[s]
 	}
 	return "unknown"
+}
+
+// EventSystemTx is the ABCI event (FinalizeBlock events, not part of the app hash) that records a
+// consensus-level EVM call: a bridge system call that emitted events, or a validator duty. The
+// JSON-RPC server shows each one as a system transaction (explorer/systx.go).
+const EventSystemTx = "nira_system_tx"
+
+// SystemTx is the event's "tx" attribute (JSON).
+type SystemTx struct {
+	From    common.Address `json:"from"`
+	To      common.Address `json:"to"`
+	Input   hexutil.Bytes  `json:"input"`
+	GasUsed hexutil.Uint64 `json:"gasUsed"`
+	Logs    []SystemLog    `json:"logs"`
+}
+
+type SystemLog struct {
+	Address common.Address `json:"address"`
+	Topics  []common.Hash  `json:"topics"`
+	Data    hexutil.Bytes  `json:"data"`
 }

@@ -60,10 +60,11 @@ type Stats struct {
 
 // Bridge ABI. Signatures are the system entry points of STAKING / COMMITTEE (docs/spec).
 const bridgeABIJSON = `[
- {"type":"function","name":"recordSigners","stateMutability":"nonpayable","inputs":[{"name":"height","type":"uint64"},{"name":"signers","type":"address[]"}],"outputs":[]},
+ {"type":"function","name":"recordSigners","stateMutability":"nonpayable","inputs":[{"name":"height","type":"uint64"},{"name":"signers","type":"address[]"},{"name":"absent","type":"address[]"}],"outputs":[{"name":"due","type":"uint64[]"}]},
+ {"type":"function","name":"evict","stateMutability":"nonpayable","inputs":[{"name":"ids","type":"uint64[]"}],"outputs":[{"name":"keys","type":"bytes32[]"},{"name":"operators","type":"address[]"}]},
  {"type":"function","name":"onEpochEnd","stateMutability":"nonpayable","inputs":[{"name":"epoch","type":"uint64"}],"outputs":[{"name":"keys","type":"bytes32[]"},{"name":"operators","type":"address[]"}]},
  {"type":"function","name":"initGenesis","stateMutability":"nonpayable","inputs":[{"name":"operators","type":"address[]"},{"name":"keys","type":"bytes32[]"},{"name":"duties","type":"address[]"}],"outputs":[{"name":"keys","type":"bytes32[]"},{"name":"operators","type":"address[]"}]},
- {"type":"function","name":"recover","stateMutability":"nonpayable","inputs":[{"name":"haltHeight","type":"uint64"},{"name":"signers","type":"uint64[]"}],"outputs":[{"name":"keys","type":"bytes32[]"},{"name":"operators","type":"address[]"}]},
+ {"type":"function","name":"recover","stateMutability":"nonpayable","inputs":[{"name":"haltHeight","type":"uint64"}],"outputs":[{"name":"keys","type":"bytes32[]"},{"name":"operators","type":"address[]"}]},
  {"type":"function","name":"applyEvidence","stateMutability":"nonpayable","inputs":[{"name":"offenders","type":"address[]"}],"outputs":[]},
  {"type":"function","name":"openCheckpoint","stateMutability":"nonpayable","inputs":[{"name":"height","type":"uint64"}],"outputs":[]}
 ]`
@@ -82,6 +83,7 @@ type Keeper struct {
 	accounts     AccountKeeper
 	bank         BankKeeper
 	duties       []*duty.Duty // this block's duty txs, set by the app's PreBlocker
+	due          []uint64     // this block's seated members due for eviction (BeginBlock → EndBlock)
 	recoveryHash [32]byte     // InitChain only: RecoveryStateHash of the genesis app_state
 	chainID      *big.Int     // InitChain only: EVM chain id (recovery digest)
 }
@@ -183,7 +185,11 @@ func (k *Keeper) systemCall(ctx sdk.Context, p Params, to string, gas uint64, ch
 		}
 	}
 	write()
-	observeLogs(ctx, "system:"+method, evmtypes.LogsToEthereum(res.Logs))
+	logs := evmtypes.LogsToEthereum(res.Logs)
+	observeLogs(ctx, "system:"+method, logs)
+	if len(logs) > 0 { // calls without events (recordSigners every block) are not shown
+		emitSystemTx(ctx, common.HexToAddress(p.SystemCaller), contract, data, res.GasUsed, logs)
+	}
 	return res, nil
 }
 
@@ -200,12 +206,17 @@ func (k *Keeper) BeginBlock(ctx context.Context) error {
 	}
 	defer k.runDuties(sctx, p) // deferred: runs after evidence and checkpoint (LIFO)
 	defer k.evidenceAndCheckpoint(sctx, p)
+	k.due = nil
 	votes := sctx.CometInfo().GetLastCommit().Votes()
 	signers := make([]common.Address, 0, votes.Len())
+	var absent []common.Address // no vote at all (flag 1); a nil vote (3) still proves the node is up
 	for i := 0; i < votes.Len(); i++ {
 		v := votes.Get(i)
-		if v.GetBlockIDFlag() == 2 { // BlockIDFlagCommit
+		switch v.GetBlockIDFlag() {
+		case 2: // BlockIDFlagCommit
 			signers = append(signers, common.BytesToAddress(v.Validator().Address()))
+		case 1: // BlockIDFlagAbsent
+			absent = append(absent, common.BytesToAddress(v.Validator().Address()))
 		}
 	}
 	mSigners.Set(float64(len(signers)))
@@ -213,10 +224,16 @@ func (k *Keeper) BeginBlock(ctx context.Context) error {
 	if len(signers) < votes.Len() && final(sctx) {
 		logger(sctx).Debug("missed signatures", "height", sctx.BlockHeight()-1, "signed", len(signers), "validators", votes.Len())
 	}
-	if res, err := k.systemCall(sctx, p, p.SignersContract, p.BlockGas, nil, "recordSigners", uint64(sctx.BlockHeight()-1), signers); err != nil {
+	if absent == nil {
+		absent = []common.Address{}
+	}
+	if res, err := k.systemCall(sctx, p, p.SignersContract, p.BlockGas, nil, "recordSigners", uint64(sctx.BlockHeight()-1), signers, absent); err != nil {
 		k.recordError(sctx, "recordSigners", false, err)
 	} else {
 		mBlockGas.Set(float64(res.GasUsed))
+		if out, err := bridgeABI.Unpack("recordSigners", res.Ret); err == nil {
+			k.due, _ = out[0].([]uint64)
+		}
 	}
 	return nil
 }
@@ -285,7 +302,9 @@ func (k *Keeper) RunDuty(ctx sdk.Context, p Params, d *duty.Duty, commit bool) (
 	}
 	if commit {
 		write()
-		observeLogs(ctx, "duty:"+d.Signer.Hex(), evmtypes.LogsToEthereum(res.Logs))
+		logs := evmtypes.LogsToEthereum(res.Logs)
+		observeLogs(ctx, "duty:"+d.Signer.Hex(), logs)
+		emitSystemTx(ctx, d.Signer, d.To, d.Data, res.GasUsed, logs)
 	}
 	return nil
 }
@@ -320,8 +339,13 @@ func (k *Keeper) EndBlock(ctx context.Context) ([]abci.ValidatorUpdate, error) {
 
 	p := k.GetParams(sctx)
 	defer func() { logBlock(sctx, p, len(k.GetSet(sctx))) }()
-	if p.CommitteeContract == "" || sctx.BlockHeight()%p.EpochLength != 0 {
+	due := k.due
+	k.due = nil
+	if p.CommitteeContract == "" {
 		return nil, nil
+	}
+	if sctx.BlockHeight()%p.EpochLength != 0 {
+		return k.evict(sctx, p, due), nil
 	}
 	epoch := uint64(sctx.BlockHeight() / p.EpochLength)
 	var next []Member
@@ -346,6 +370,33 @@ func (k *Keeper) EndBlock(ctx context.Context) ([]abci.ValidatorUpdate, error) {
 	}
 	observeEpoch(sctx, epoch, res.GasUsed, time.Since(start), len(next), added, len(ups)-added)
 	return ups, nil
+}
+
+// evict replaces seated members that stopped signing (COMMITTEE.evict), mid-epoch. Same
+// validation as an epoch transition; on any error the committee is left unchanged.
+func (k *Keeper) evict(sctx sdk.Context, p Params, due []uint64) []abci.ValidatorUpdate {
+	if len(due) == 0 {
+		return nil
+	}
+	var next []Member
+	check := func(ret []byte) (err error) {
+		if next, err = decodeCommittee(ret); err != nil {
+			return err
+		}
+		return ValidateSet(pubKeys(next), pubKeys(k.GetSet(sctx)), p.MaxSize, p.MaxChange)
+	}
+	if _, err := k.systemCall(sctx, p, p.CommitteeContract, p.EpochGas, check, "evict", due); err != nil {
+		k.recordError(sctx, "evict", false, err)
+		return nil
+	}
+	ups := k.applySet(sctx, next)
+	if len(ups) > 0 {
+		mEvicted.Add(float64(len(ups) / 2))
+		if final(sctx) {
+			logger(sctx).Warn("committee members replaced after missing blocks", "height", sctx.BlockHeight(), "due", due, "updates", len(ups))
+		}
+	}
+	return ups
 }
 
 func decodeCommittee(ret []byte) ([]Member, error) {

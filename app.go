@@ -131,6 +131,7 @@ type NiraApp struct {
 	evmChainID            uint64
 	dutyPool              *duty.Pool
 	dutyRunner            *duty.Runner
+	recovery              *recoveryNode // nil unless `nirad start`
 
 	ModuleManager      *module.Manager
 	BasicModuleManager module.BasicManager

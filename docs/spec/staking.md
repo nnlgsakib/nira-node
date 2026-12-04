@@ -1,7 +1,7 @@
 # Staking spec
 
 - Spec ID: STAKE
-- Version: 0.4 — 2026-12-04
+- Version: 0.5 — 2026-12-05
 - Status: specified
 - Mechanism skill: protocol-staking-validators
 - Requirements covered: R-F1, R-F2, R-F3, R-F5, R-F6, R-C3
@@ -158,10 +158,12 @@ op Jail(v)   (internal)
 
 ## 5. Hooks
 ```
-hook RecordSigners(height, signerConsAddrs: List<Bytes20, ≤ P-COMM-size + P-COMM-max_change>)   # called by BRIDGE each block
-  bound:  ≤ 133 lookups + 133 counter writes
+hook RecordSigners(height, signerConsAddrs, absentConsAddrs) → due: List<ValidatorId>   # called by BRIDGE each block
+  bound:  |signers| + |absent| ≤ P-COMM-size + P-COMM-max_change lookups; one slot write per signer
   steps:
-    for a in signerConsAddrs: id := consAddrOwner[a]; if present: signedCount[(currentEpoch, id)] += 1
+    for a in signerConsAddrs: id := consAddrOwner[a]; if present: signedCount[(currentEpoch, id)] += 1 ; v.lastSigned := block.number
+    for a in absentConsAddrs: id := consAddrOwner[a]; if present and v.seated and block.number ≥ v.lastSigned + P-COMM-evict_after: due.append(id)
+  (seating sets lastSigned := block.number, so a new member's streak starts at its seat)
 
 hook ApplyEvidence(evList: List<(consAddr, height, kind), ≤ P-BRIDGE-max_evidence_per_block>)   # evidence already verified by consensus engine
   steps:
@@ -309,6 +311,7 @@ Changing P-STAKE-bond requires an upgrade migration that tops up or refunds ever
 
 ## Changelog
 - 0.1 — initial
+- 0.5 — 2026-12-05 RecordSigners takes the absent list and returns seated members due for eviction (P-COMM-evict_after); Validator.lastSigned (slot 3, set on signing and on seating). Tests: Evict.t.sol, Scale.t.sol.
 - 0.4 — 2026-12-04 Q18 inactivity rule: lastAttestEpoch per validator, bounded sweep S1b with finality guard, permissionless ReportInactive, Slash kind Inactivity (0%, jail only). Tests: contracts/test/Inactivity.t.sol.
 - 0.3 — 2026-12-04 ADR-0013: duty address per validator (Register arg, SetDuty, dutyOwner, dutyRetiredAt); SignalReady removed, readiness via FIN → MarkReady; UnjailByDuty for slash-free jails.
 - 0.2 — 2026-12-04 implementation: activations/exits FIFO ≤ 100 per epoch; readyMark → per-validator readyEpoch; signedCount → per-validator (epoch, count); downtime base = recorded blocks; sticky `tombstoned` flag (docs/contracts-report.md §deviations 5–7). Code: chain/contracts/src/SystemStaking.sol

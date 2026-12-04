@@ -109,7 +109,13 @@ func (s *Service) eval(h int64, fn func(sdk.Context, int64) (any, error)) (v any
 
 // View runs a system-contract view on the latest committed state (uncached; duty runner).
 func (s *Service) View(to common.Address, a abi.ABI, method string, args ...any) ([]any, error) {
-	v, err := s.eval(0, func(ctx sdk.Context, _ int64) (any, error) { return s.call(ctx, to, a, method, args...) })
+	return s.ViewAt(0, to, a, method, args...)
+}
+
+// ViewAt runs a view at height h (0 = latest). An explicit height also works right after a
+// restart, before the first new block, when the SDK refuses latest-height queries.
+func (s *Service) ViewAt(h int64, to common.Address, a abi.ABI, method string, args ...any) ([]any, error) {
+	v, err := s.eval(h, func(ctx sdk.Context, _ int64) (any, error) { return s.call(ctx, to, a, method, args...) })
 	if err != nil {
 		return nil, err
 	}

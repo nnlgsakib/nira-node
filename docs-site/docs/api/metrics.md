@@ -14,6 +14,7 @@ Served on `:26660/metrics` (CometBFT instrumentation, namespace `nira`). It is e
 |---|---|---|
 | `nira_epoch` | gauge | contract epoch after the last transition |
 | `nira_committee_size` | gauge | CometBFT validators (seated committee) |
+| `nira_committee_evictions_total` | counter | committee members replaced mid-epoch after missing 150 blocks in a row |
 | `nira_last_commit_signers` | gauge | validators that signed the previous block |
 | `nira_last_opened_checkpoint` | gauge | newest opened checkpoint height |
 | `nira_last_finalized_checkpoint` | gauge | newest finalized checkpoint height |

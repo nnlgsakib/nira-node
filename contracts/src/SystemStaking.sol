@@ -182,7 +182,14 @@ contract SystemStaking is SystemBase, ReentrancyGuardTransient, IStaking {
     // ------------------------------------------------------------------ system hooks (BRIDGE)
 
     /// Called every block with the consensus addresses that signed the previous block.
-    function recordSigners(uint64, address[] calldata signers) external onlySystem {
+    /// BRIDGE, every block: signers and absentees of the last commit. Returns the seated absentees
+    /// that have not signed for EVICT_AFTER blocks; the bridge asks COMMITTEE to replace them.
+    /// Absentees cost nothing while everyone signs; lastSigned shares the signCount slot.
+    function recordSigners(uint64, address[] calldata signers, address[] calldata absent)
+        external
+        onlySystem
+        returns (uint64[] memory due)
+    {
         uint32 e = _epoch();
         epochBlocks[e] += 1;
         for (uint256 i; i < signers.length; ++i) {
@@ -195,6 +202,18 @@ contract SystemStaking is SystemBase, ReentrancyGuardTransient, IStaking {
             } else {
                 v.signCount += 1;
             }
+            v.lastSigned = uint64(block.number);
+        }
+        due = new uint64[](absent.length);
+        uint256 n;
+        for (uint256 i; i < absent.length; ++i) {
+            uint64 id = idOfConsAddr[absent[i]];
+            if (id == 0) continue;
+            Validator storage v = validators[id];
+            if (v.seated && block.number >= v.lastSigned + Sys.EVICT_AFTER) due[n++] = id;
+        }
+        assembly ("memory-safe") {
+            mstore(due, n)
         }
     }
 
@@ -292,7 +311,9 @@ contract SystemStaking is SystemBase, ReentrancyGuardTransient, IStaking {
 
     function setSeated(uint64[] calldata ids, bool seated) external onlyFrom(Sys.COMMITTEE) {
         for (uint256 i; i < ids.length; ++i) {
-            validators[ids[i]].seated = seated;
+            Validator storage v = validators[ids[i]];
+            v.seated = seated;
+            if (seated) v.lastSigned = uint64(block.number); // the missed-block streak starts at seating
         }
     }
 

@@ -23,7 +23,7 @@ import (
 // nodes (failover); its single Guard then keeps them from double-attesting.
 
 type request struct {
-	Op         string         `json:"op"` // address | envelope | attest | secret
+	Op         string         `json:"op"` // address | envelope | attest | secret | recovery
 	ValidUntil uint64         `json:"valid_until,omitempty"`
 	To         common.Address `json:"to,omitempty"`
 	Data       hexutil.Bytes  `json:"data,omitempty"`
@@ -90,6 +90,8 @@ func handle(s *LocalSigner, r request) response {
 		out, err = s.SignEnvelope(r.ValidUntil, r.To, r.Data)
 	case "attest":
 		out, err = s.SignAttestation(r.Height, r.Hash)
+	case "recovery":
+		out, err = s.SignRecovery(int64(r.Height), r.Hash)
 	case "secret":
 		var h common.Hash
 		h, err = s.Secret(r.Epoch)
@@ -172,6 +174,10 @@ func (r *RemoteSigner) SignEnvelope(validUntil uint64, to common.Address, data [
 
 func (r *RemoteSigner) SignAttestation(height uint64, hash common.Hash) ([]byte, error) {
 	return r.call(request{Op: "attest", Height: height, Hash: hash})
+}
+
+func (r *RemoteSigner) SignRecovery(haltHeight int64, stateHash common.Hash) ([]byte, error) {
+	return r.call(request{Op: "recovery", Height: uint64(haltHeight), Hash: stateHash})
 }
 
 func (r *RemoteSigner) Secret(e uint32) (common.Hash, error) {

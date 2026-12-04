@@ -120,7 +120,7 @@ abstract contract Base is Test {
         }
         for (uint256 b; b < blocks; ++b) {
             vm.prank(Sys.SYSTEM_CALLER);
-            st.recordSigners(uint64(block.number), signers);
+            st.recordSigners(uint64(block.number), signers, new address[](0));
         }
     }
 

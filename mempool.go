@@ -66,6 +66,7 @@ func (app *NiraApp) configureEVMMempool(appOpts servertypes.AppOptions, logger l
 	// set handlers and the mempool; duty txs (ADR-0013) are split off in front of each handler
 	app.setupDuties(cast.ToString(appOpts.Get(flags.FlagHome)),
 		cast.ToString(appOpts.Get("nira.duty-signer")), cast.ToString(appOpts.Get("nira.duty-signer-id")))
+	app.setupRecovery(cast.ToString(appOpts.Get(flags.FlagHome)), appOpts)
 	app.SetPrepareProposal(app.dutyPrepare(proposalHandler.PrepareProposalHandler()))
 	app.SetProcessProposal(app.dutyProcess(proposalHandler.ProcessProposalHandler()))
 	app.SetInsertTxHandler(app.dutyInsertTx(insertTxHandler))

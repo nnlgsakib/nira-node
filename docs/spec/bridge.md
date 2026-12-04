@@ -1,7 +1,7 @@
 # Consensus bridge spec
 
 - Spec ID: BRIDGE
-- Version: 0.2 — 2026-12-04
+- Version: 0.3 — 2026-12-05
 - Status: specified
 - Mechanism skill: protocol-state-execution
 - Requirements covered: R-C3, R-F4, R-F6
@@ -31,14 +31,18 @@ None user-facing.
 hook BeginBlock(h, lastCommitSigners: List<consAddr>, evidence: List<Evidence>)
   bound: gas ≤ P-BRIDGE-block_gas (separate from user block gas, not charged to anyone)
   steps:
-    S1  call STAKING.RecordSigners(h, lastCommitSigners) as SYSTEM_CALLER
+    S1  due := call STAKING.RecordSigners(h, lastCommitSigners, lastCommitAbsent) as SYSTEM_CALLER
+        # absent = BlockIDFlagAbsent only; a nil vote still proves the node is up
     S2  call STAKING.ApplyEvidence(first P-BRIDGE-max_evidence_per_block of evidence)   # rest stays queued natively, next blocks
     S3  if (h − 1) % P-FIN-interval == 0: call FINALITY.OpenCheckpoint(h − 1)
     each call: on revert / out-of-gas ⇒ roll back that call only, record lastSystemCallError, continue the block
 
 hook EndBlock(h)
   steps:
-    S1  if h % P-COMM-epoch_length != 0: return no updates
+    S1  if h % P-COMM-epoch_length != 0:
+          if due empty: return no updates
+          keys := call COMMITTEE.Evict(due) with gas ≤ P-BRIDGE-epoch_gas; validate V1–V4 as in S3
+          any failure: roll back, record the error, return no updates ; else S4–S5 with keys
     S2  keys := call COMMITTEE.OnEpochEnd(epoch(h)) with gas ≤ P-BRIDGE-epoch_gas
         on revert / out-of-gas: roll back, failedEpochTransitions += 1, return no updates (previous committee stays)
     S3  validate keys:
@@ -110,4 +114,5 @@ Bridge logic is node code: changes ship in coordinated upgrades with the contrac
 
 ## Changelog
 - 0.1 — initial
+- 0.3 — 2026-12-05 BeginBlock passes the absent signers and keeps the ids due; EndBlock of a non-epoch block calls COMMITTEE.Evict (same V1–V4 checks). Recovery quorum adds more than 1/3 of the committee at the halt.
 - 0.2 — 2026-12-04 implementation: InitGenesis calls COMMITTEE.initGenesis (contract is the source of the genesis set); evidence chunked 16 per call (deviation 10). Code: chain/x/sysvalset

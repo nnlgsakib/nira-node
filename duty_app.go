@@ -3,10 +3,8 @@ package nira
 import (
 	"errors"
 	"math/big"
-	"path/filepath"
 
 	abci "github.com/cometbft/cometbft/abci/types"
-	"github.com/cometbft/cometbft/p2p"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 
@@ -40,26 +38,8 @@ func (app *NiraApp) setupDuties(home, signerAddr, signerID string) {
 			return app.SysValSetKeeper.RunDuty(ctx, app.SysValSetKeeper.GetParams(ctx), d, false)
 		},
 	}
-	newSigner := func() (duty.Signer, error) {
-		if signerAddr != "" {
-			nk, err := p2p.LoadNodeKey(filepath.Join(home, "config", "node_key.json"))
-			if err != nil {
-				return nil, err
-			}
-			return duty.NewRemoteSigner(signerAddr, p2p.ID(signerID), nk.PrivKey)
-		}
-		k, err := duty.LoadOrCreateKey(duty.KeyFile(home))
-		if err != nil {
-			return nil, err
-		}
-		g, err := duty.LoadGuard(duty.GuardFile(home))
-		if err != nil {
-			return nil, err
-		}
-		return &duty.LocalSigner{Key: k, ChainID: app.dutyChainID(), Guard: g}, nil
-	}
 	app.dutyRunner = &duty.Runner{
-		NewSigner: newSigner,
+		NewSigner: func() (duty.Signer, error) { return duty.NewSigner(home, signerAddr, signerID, app.dutyChainID()) },
 		ChainID:   app.dutyChainID(),
 		Pool:      app.dutyPool,
 		Log:       app.Logger().With("module", "nira-duty"),
@@ -76,10 +56,11 @@ func (app *NiraApp) setupDuties(home, signerAddr, signerID string) {
 	}
 }
 
+// withoutDuties drops duty txs and recovery votes (never part of a block).
 func withoutDuties(txs [][]byte) [][]byte {
 	out := make([][]byte, 0, len(txs))
 	for _, tx := range txs {
-		if !duty.Is(tx) {
+		if !duty.Is(tx) && !duty.IsRecoveryVote(tx) {
 			out = append(out, tx)
 		}
 	}
@@ -88,6 +69,12 @@ func withoutDuties(txs [][]byte) [][]byte {
 
 func (app *NiraApp) dutyCheckTx(next sdk.CheckTxHandler) sdk.CheckTxHandler {
 	return func(run sdk.RunTx, req *abci.RequestCheckTx) (*abci.ResponseCheckTx, error) {
+		if duty.IsRecoveryVote(req.Tx) {
+			if err := app.addRecoveryVote(req.Tx); err != nil {
+				return &abci.ResponseCheckTx{Code: 1, Codespace: "recovery", Log: err.Error()}, nil
+			}
+			return &abci.ResponseCheckTx{Code: abci.CodeTypeOK}, nil
+		}
 		if !duty.Is(req.Tx) {
 			return next(run, req)
 		}
@@ -100,6 +87,9 @@ func (app *NiraApp) dutyCheckTx(next sdk.CheckTxHandler) sdk.CheckTxHandler {
 
 func (app *NiraApp) dutyInsertTx(next sdk.InsertTxHandler) sdk.InsertTxHandler {
 	return func(req *abci.RequestInsertTx) (*abci.ResponseInsertTx, error) {
+		if duty.IsRecoveryVote(req.Tx) {
+			return &abci.ResponseInsertTx{Code: recoveryInsertCode(app.addRecoveryVote(req.Tx))}, nil
+		}
 		if !duty.Is(req.Tx) {
 			return next(req)
 		}
@@ -123,6 +113,9 @@ func (app *NiraApp) dutyReapTxs(next sdk.ReapTxsHandler) sdk.ReapTxsHandler {
 			return nil, err
 		}
 		res.Txs = append(app.dutyPool.Reap(), res.Txs...)
+		if app.recovery != nil {
+			res.Txs = append(app.recovery.Reap(), res.Txs...)
+		}
 		return res, nil
 	}
 }
@@ -150,6 +143,11 @@ func (app *NiraApp) dutyProcess(next sdk.ProcessProposalHandler) sdk.ProcessProp
 		if _, ok := duty.ForBlock(req.Txs, req.Height, app.dutyChainID()); !ok {
 			return &abci.ResponseProcessProposal{Status: abci.ResponseProcessProposal_REJECT}, nil
 		}
+		for _, tx := range req.Txs {
+			if duty.IsRecoveryVote(tx) {
+				return &abci.ResponseProcessProposal{Status: abci.ResponseProcessProposal_REJECT}, nil
+			}
+		}
 		r := *req
 		r.Txs = withoutDuties(req.Txs)
 		return next(ctx, &r)
@@ -172,7 +170,17 @@ func (app *NiraApp) FinalizeBlock(req *abci.RequestFinalizeBlock) (*abci.Respons
 		d, _ := duty.ForBlock(req.Txs, req.Height, app.dutyChainID())
 		app.dutyPool.Update(req.Height, d)
 	}
+	if app.recovery != nil {
+		app.recovery.Block(req.Height)
+	}
 	return res, nil
+}
+
+func (app *NiraApp) addRecoveryVote(tx []byte) error {
+	if app.recovery == nil {
+		return errNotVoting
+	}
+	return app.recovery.Add(tx)
 }
 
 func (app *NiraApp) PreBlocker(ctx sdk.Context, req *abci.RequestFinalizeBlock) (*sdk.ResponsePreBlock, error) {

@@ -64,13 +64,54 @@ contract ScaleTest is Base {
         address[] memory s = new address[](keys.length);
         for (uint256 i; i < keys.length; ++i) s[i] = st.consAddr(keys[i]);
         vm.prank(Sys.SYSTEM_CALLER);
-        st.recordSigners(1, s); // epoch counters already set, like a running chain
+        st.recordSigners(1, s, new address[](0)); // epoch counters already set, like a running chain
         _cool();
         vm.prank(Sys.SYSTEM_CALLER);
         uint256 g = gasleft();
-        st.recordSigners(2, s);
+        st.recordSigners(2, s, new address[](0));
         g -= gasleft();
         emit log_named_uint("recordSigners gas (100 signers)", g);
         assertLt(g, 3_000_000);
+    }
+
+    /// Worst block for the bridge's mid-epoch calls: 33 of 100 members silent for EVICT_AFTER
+    /// blocks (the most a live chain can have), all due at once and all replaced.
+    function test_worstCaseEviction() public {
+        require(Sys.COMM_SIZE == 100, "run with the mainnet profile");
+        for (uint256 i = 1000; i < 1000 + POOL; ++i) {
+            if (!v(idOf(i)).seated) ready(i);
+        }
+        epoch();
+        epoch(); // this draw reads the list filled above: the ready pool is now the eviction pool
+        for (uint256 i = 1000; i < 1000 + POOL; ++i) {
+            if (!v(idOf(i)).seated) ready(i); // live: attested this epoch
+        }
+        (uint64[] memory ids, bytes32[] memory keys) = comm.getCommittee();
+        uint256 nAbsent = Sys.MAX_CHANGE;
+        address[] memory signers = new address[](ids.length - nAbsent);
+        address[] memory absent = new address[](nAbsent);
+        for (uint256 i; i < ids.length; ++i) {
+            if (i < nAbsent) absent[i] = st.consAddr(keys[i]);
+            else signers[i - nAbsent] = st.consAddr(keys[i]);
+        }
+        vm.roll(block.number + Sys.EVICT_AFTER);
+        _cool();
+        vm.prank(Sys.SYSTEM_CALLER);
+        uint256 g = gasleft();
+        uint64[] memory due = st.recordSigners(uint64(block.number), signers, absent);
+        g -= gasleft();
+        emit log_named_uint("recordSigners gas (67 signers, 33 absent)", g);
+        assertLt(g, 3_000_000);
+        assertEq(due.length, nAbsent);
+
+        _cool();
+        vm.prank(Sys.SYSTEM_CALLER);
+        g = gasleft();
+        (bytes32[] memory next,) = comm.evict(due);
+        g -= gasleft();
+        emit log_named_uint("evict gas (33 members, worst case)", g);
+        assertLt(g, 30_000_000);
+        assertEq(next.length, ids.length);
+        assertEq(comm.evictedIn(comm.currentEpoch()), nAbsent);
     }
 }

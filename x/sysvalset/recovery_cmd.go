@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/big"
 	"os"
+	"path/filepath"
 	"strconv"
 
 	"github.com/ethereum/go-ethereum/common/hexutil"
@@ -36,24 +37,10 @@ func RecoveryCmd() *cobra.Command {
 		Short: "Turn `nirad export` output into a recovery genesis (initial height H+2, no signatures yet)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			if height < 1 {
-				return fmt.Errorf("--halt-height: last committed height required")
-			}
-			g, gs, err := readGenesis(args[0])
-			if err != nil {
-				return err
-			}
-			gs.Recovery = &Recovery{HaltHeight: height, Signatures: []string{}}
-			// H+1 was never committed but may hold votes from the halted rounds: skip it, so no
-			// validator can double-sign at a height it already voted on.
-			g["initial_height"] = mustJSON(strconv.FormatInt(height+2, 10))
-			if err := emptyValidators(g); err != nil { // the app returns the recovered committee
-				return err
-			}
 			if out == "" {
 				out = args[0]
 			}
-			if err := writeGenesis(out, g, gs); err != nil {
+			if err := PrepareRecovery(args[0], out, height); err != nil {
 				return err
 			}
 			return printHash(out)
@@ -96,39 +83,86 @@ func RecoveryCmd() *cobra.Command {
 		Short: "Add validator signatures to the recovery genesis (duplicates ignored)",
 		Args:  cobra.MinimumNArgs(2),
 		RunE: func(_ *cobra.Command, args []string) error {
-			_, digest, err := recoveryDigest(args[0])
+			n, err := AddRecoverySignatures(args[0], args[1:])
 			if err != nil {
 				return err
 			}
-			g, gs, err := readGenesis(args[0])
-			if err != nil {
-				return err
-			}
-			have := map[string]bool{}
-			for _, s := range gs.Recovery.Signatures {
-				have[s] = true
-			}
-			for _, s := range args[1:] {
-				sig, err := hexutil.Decode(s)
-				if err != nil || len(sig) != 65 {
-					return fmt.Errorf("%s: not a 65-byte hex signature", s)
-				}
-				if _, err := crypto.SigToPub(digest[:], sig); err != nil {
-					return fmt.Errorf("%s: %w", s, err)
-				}
-				if !have[s] {
-					gs.Recovery.Signatures = append(gs.Recovery.Signatures, s)
-					have[s] = true
-				}
-			}
-			if err := writeGenesis(args[0], g, gs); err != nil {
-				return err
-			}
-			fmt.Printf("%d signatures; the node checks them against the Active pool at start\n", len(gs.Recovery.Signatures))
+			fmt.Printf("%d signatures; the node checks them against the Active pool at start\n", n)
 			return nil
+		},
+	}, &cobra.Command{
+		Use:   "unlock",
+		Short: "Leave automatic recovery: restore the consensus-key state and drop this node's recovery files",
+		Long: `Use only when the operators agree that the halted chain continues and the recovery is abandoned.
+This node's recovery vote may already be with other nodes; restarting the halted chain while a
+recovery can still reach its quorum risks two chains.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			home, _ := cmd.Flags().GetString("home")
+			return UnlockRecovery(home, filepath.Join(home, "data", "priv_validator_state.json"))
 		},
 	})
 	return cmd
+}
+
+// PrepareRecovery turns `nirad export` output (state at the last committed height H) into a
+// recovery genesis without signatures: initial height H+2, no genesis validators.
+func PrepareRecovery(in, out string, height int64) error {
+	if height < 1 {
+		return fmt.Errorf("--halt-height: last committed height required")
+	}
+	g, gs, err := readGenesis(in)
+	if err != nil {
+		return err
+	}
+	gs.Recovery = &Recovery{HaltHeight: height, Signatures: []string{}}
+	// H+1 was never committed but may hold votes from the halted rounds: skip it, so no
+	// validator can double-sign at a height it already voted on.
+	g["initial_height"] = mustJSON(strconv.FormatInt(height+2, 10))
+	if err := emptyValidators(g); err != nil { // the app returns the recovered committee
+		return err
+	}
+	return writeGenesis(out, g, gs)
+}
+
+// AddRecoverySignatures adds signatures over the file's recovery digest (duplicates ignored)
+// and returns how many the file holds.
+func AddRecoverySignatures(path string, sigs []string) (int, error) {
+	_, digest, err := recoveryDigest(path)
+	if err != nil {
+		return 0, err
+	}
+	g, gs, err := readGenesis(path)
+	if err != nil {
+		return 0, err
+	}
+	have := map[string]bool{}
+	for _, s := range gs.Recovery.Signatures {
+		have[s] = true
+	}
+	for _, s := range sigs {
+		sig, err := hexutil.Decode(s)
+		if err != nil || len(sig) != 65 {
+			return 0, fmt.Errorf("%s: not a 65-byte hex signature", s)
+		}
+		if _, err := crypto.SigToPub(digest[:], sig); err != nil {
+			return 0, fmt.Errorf("%s: %w", s, err)
+		}
+		if !have[s] {
+			gs.Recovery.Signatures = append(gs.Recovery.Signatures, s)
+			have[s] = true
+		}
+	}
+	return len(gs.Recovery.Signatures), writeGenesis(path, g, gs)
+}
+
+// RecoveryStateHashOf is the state hash of a recovery genesis file (what validators sign).
+func RecoveryStateHashOf(path string) ([32]byte, error) {
+	g, _, err := readGenesis(path)
+	if err != nil {
+		return [32]byte{}, err
+	}
+	return RecoveryStateHash(g["app_state"])
 }
 
 // emptyValidators clears the CometBFT genesis validators: consensus.validators (SDK v0.50+

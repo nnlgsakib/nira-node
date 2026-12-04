@@ -15,10 +15,12 @@ Test / Model columns are filled by quality-testing / quality-formal-verification
 | INV-COMM-1 | COMM | committee ≤ P-COMM-size | critical | InvariantTest.invariant_COMM_shape | | committee.md |
 | INV-COMM-2 | COMM | committee ≥ P-COMM-min_size | critical | InvariantTest.invariant_COMM_shape, CommitteeTest.test_emptyReadyList_noRotation | | committee.md |
 | INV-COMM-3 | COMM | no duplicates; seated ⇔ in committee | critical | InvariantTest.invariant_COMM_shape | | committee.md |
-| INV-COMM-4 | COMM | removals, additions ≤ max_change per epoch | high | CommitteeTest.test_massJailing_capped, test_underfilled_growsFromPool | | committee.md |
+| INV-COMM-4 | COMM | removals, additions ≤ max_change per epoch, evictions included | high | CommitteeTest.test_massJailing_capped, test_underfilled_growsFromPool, EvictTest.test_evict_sharesEpochBudget | Halmos `check_caps` (with eviction budget) | committee.md |
 | INV-COMM-5 | COMM | new members were ready, Active, unseated | high | CommitteeTest.test_rotation_25 | | committee.md |
 | INV-COMM-6 | COMM | committee is a pure function of state + seed | critical | CommitteeTest.test_deterministic | | committee.md |
 | INV-COMM-7 | COMM | rotation removal only with a replacement | normal | CommitteeTest.test_rotation_25, test_emptyReadyList_noRotation | | committee.md |
+| INV-COMM-8 | COMM | Evict never changes the committee size | high | EvictTest.test_evict_afterStreak_replacedOneForOne, test_evict_noReplacement_keepsMember | | committee.md |
+| INV-COMM-9 | COMM | recovered state independent of the recovery signature set | critical | RecoveryTest.test_recover_drawIsDeterministic; localnet 2026-12-05 (late nodes, same app hash) | | committee.md |
 | INV-RAND-1 | RAND | candidate list closed before reveals | critical | RandomTest.test_readyListClosedBeforeReveals | | randomness.md |
 | INV-RAND-2 | RAND | one commit / one reveal per validator per epoch | high | RandomTest.test_reveal_checks | | randomness.md |
 | INV-RAND-3 | RAND | reveal matches commitment | critical | RandomTest.test_reveal_checks | | randomness.md |

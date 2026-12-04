@@ -19,12 +19,19 @@ Penalties fall into two classes:
 | **Double sign**: two blocks or votes for the same height and round | CometBFT evidence | signed by the consensus key | 100 % | Tombstoned |
 | **Double attest**: two checkpoint hashes for the same height | anyone, through `reportDoubleAttest` | signed by the duty key | 100 % | Tombstoned |
 | **Missed reveal**: committed but did not reveal | RANDOM, at the epoch end | contract state | 1 % | Jailed |
+| **Silent seat**: a committee member missed 150 blocks in a row (≈ 5 min) | STAKING, every block (`recordSigners`) | CometBFT commit (absent votes) | 0 % | stays Active, **unseated mid-epoch** (replaced by a drawn live validator), not drawn back before the next epoch; paid for the blocks it signed |
 | **Downtime**: signed < 50 % of an epoch's recorded blocks while seated for the whole epoch | STAKING, at the epoch end | `signCount` | 0 % | Jailed |
 | **Inactivity**: Active, no accepted attestation for 2 full epochs, while a checkpoint finalized in that window | STAKING, at the epoch end (256 ids per epoch), or anyone through `reportInactive(id)` | `lastAttestEpoch` | 0 % | Jailed |
 
 The inactivity rule keeps silent pool members from diluting the checkpoint quorum. It applies
 only if some checkpoint finalized inside the window: if attestations fail for everyone (a bug, a
 network-wide outage), nobody is jailed.
+
+Eviction is not a punishment: it only keeps the committee full of signing members, so a chain
+that loses members one at a time never drifts toward the 1/3 halt line. At most 33 seats per epoch
+change in total (evictions and the epoch-end transition share the limit), and a member is replaced
+only if a live, unseated validator from the last draw's ready list is available; otherwise it stays
+and the downtime rule applies at the epoch end.
 
 Slashed funds go to RESERVE. They are not burned, so the supply invariant holds.
 

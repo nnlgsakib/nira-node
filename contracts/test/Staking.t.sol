@@ -295,7 +295,7 @@ contract StakingTest is Base {
     // INV-BRIDGE-3 / authorization
     function test_systemEntryPoints_onlySystem() public {
         vm.expectRevert(SystemBase.ErrNotSystem.selector);
-        st.recordSigners(1, new address[](0));
+        st.recordSigners(1, new address[](0), new address[](0));
         vm.expectRevert(SystemBase.ErrNotSystem.selector);
         st.applyEvidence(new address[](0));
         vm.expectRevert(SystemBase.ErrNotSystem.selector);

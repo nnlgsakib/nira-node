@@ -13,6 +13,7 @@ contract SystemCommittee is SystemBase, ICommittee {
     event CommitteeChanged(uint32 indexed epoch, uint64[] added, uint64[] removed, uint64[] deferred);
     event CommitteeUnderfilled(uint32 indexed epoch, uint256 size, uint256 wanted);
     event Recovered(uint32 indexed epoch, uint64 haltHeight, bytes32 seed, uint64[] seated);
+    event Evicted(uint32 indexed epoch, uint64 indexed id, uint64 replacement);
 
     /// Epoch counter of the contracts. Advances only on a successful transition, so a failed
     /// transition extends the epoch instead of desynchronising the contracts.
@@ -23,6 +24,10 @@ contract SystemCommittee is SystemBase, ICommittee {
     uint32 public lastDrawEpoch;
     bytes32 public lastDrawSeed;
     uint64[] internal lastDrawAdded;
+    /// Mid-epoch replacements (evict): seats changed this epoch (shares MAX_CHANGE with the epoch
+    /// transition) and replacement draws consumed (seed counter).
+    mapping(uint32 => uint256) public evictedIn;
+    mapping(uint32 => uint256) public evictDraws;
 
     /// Genesis: registers the genesis validators (bonds pre-funded on STAKING) and seats them.
     function initGenesis(address[] calldata ops, bytes32[] calldata keys, address[] calldata duties)
@@ -38,22 +43,27 @@ contract SystemCommittee is SystemBase, ICommittee {
     }
 
     /// Halt recovery (docs/spec/finality.md §5). Called once by the bridge at InitChain of a restart
-    /// from exported state, after it verified duty-key signatures from more than 2/3 of the Active
-    /// pool over the recovery digest. The committee is redrawn from those signers only (they proved
-    /// they are online), with seed = keccak(mix ‖ "RECOVERY" ‖ chainId ‖ haltHeight). Members who
-    /// did not sign are unseated without penalty; no slash, no jail. signers: ascending ids.
-    function recover(uint64 haltHeight, uint64[] calldata signers)
-        external
-        onlySystem
-        returns (bytes32[] memory, address[] memory)
-    {
+    /// from exported state, after it verified the recovery signatures (more than 2/3 of the Active
+    /// pool, more than 1/3 of the committee at the halt). The new committee is drawn from the whole
+    /// Active pool with seed = keccak(mix ‖ "RECOVERY" ‖ chainId ‖ haltHeight): a pure function of
+    /// the state at the halt, so every node that has any valid set of signatures starts the same
+    /// chain (nodes collect votes independently and may hold different subsets). Liveness: a pool no
+    /// larger than the committee is seated whole, and more than 2/3 of it signed and runs the
+    /// recovered chain; from a larger pool offline members may be drawn, eviction then replaces them
+    /// (or, with more than 1/3 of the draw offline, the chain halts and recovers again with a new
+    /// seed). Old members not drawn are unseated without penalty; no slash, no jail.
+    function recover(uint64 haltHeight) external onlySystem returns (bytes32[] memory, address[] memory) {
         IStaking st = IStaking(Sys.STAKING);
-        Status[] memory status = st.statusOf(signers);
-        uint64[] memory cand = new uint64[](signers.length);
+        uint64 last = st.lastId();
+        uint64[] memory ids = new uint64[](last);
+        for (uint64 i; i < last; ++i) {
+            ids[i] = i + 1;
+        }
+        Status[] memory status = st.statusOf(ids);
+        uint64[] memory cand = new uint64[](last);
         uint256 n;
-        for (uint256 i; i < signers.length; ++i) {
-            if (i > 0 && signers[i] <= signers[i - 1]) revert ErrRecovery(); // unique, ascending
-            if (status[i] == Status.Active) cand[n++] = signers[i];
+        for (uint256 i; i < last; ++i) {
+            if (status[i] == Status.Active) cand[n++] = ids[i];
         }
         if (n == 0) revert ErrRecovery();
         bytes32 seed = keccak256(abi.encodePacked(IRandom(Sys.RANDOM).mix(), "RECOVERY", block.chainid, haltHeight));
@@ -104,8 +114,10 @@ contract SystemCommittee is SystemBase, ICommittee {
         (uint256[] memory forced, uint256[] memory rot) = _candidates(st.statusOf(cur));
 
         // S5 draw (never more than MAX_CHANGE can be added, so never draw more)
+        // seats already replaced this epoch (evict) count against MAX_CHANGE: churn per epoch is unchanged
+        uint256 budget = Sys.MAX_CHANGE - evictedIn[e];
         uint256 need = forced.length + rot.length + (Sys.COMM_SIZE - cur.length);
-        if (need > Sys.MAX_CHANGE) need = Sys.MAX_CHANGE;
+        if (need > budget) need = budget;
         uint64[] memory drawn = _draw(st, e, seed, need);
 
         // S6 apply under caps
@@ -114,19 +126,15 @@ contract SystemCommittee is SystemBase, ICommittee {
         uint64[] memory deferred = new uint64[](forced.length);
         uint256 nRemoved;
         uint256 nDeferred;
-        uint256 size = cur.length;
+        (uint256 nForced, uint256 fill, uint256 r) = _caps(cur.length, forced.length, rot.length, drawn.length, budget);
         for (uint256 i; i < forced.length; ++i) {
-            // size after this removal plus the drawn replacements that can fill it must stay >= MIN_SIZE
-            if (nRemoved < Sys.MAX_CHANGE && size - 1 + _min(drawn.length, Sys.COMM_SIZE - size + 1) >= Sys.MIN_SIZE) {
+            if (i < nForced) {
                 gone[forced[i]] = true;
                 removed[nRemoved++] = cur[forced[i]];
-                size -= 1;
             } else {
                 deferred[nDeferred++] = cur[forced[i]]; // stays; removed at a later epoch if still not Active
             }
         }
-        uint256 fill = _min3(drawn.length, Sys.COMM_SIZE - size, Sys.MAX_CHANGE);
-        uint256 r = _min3(rot.length, drawn.length - fill, _min(Sys.MAX_CHANGE - nRemoved, Sys.MAX_CHANGE - fill));
         for (uint256 i; i < r; ++i) {
             gone[rot[i]] = true;
             removed[nRemoved++] = cur[rot[i]];
@@ -161,6 +169,81 @@ contract SystemCommittee is SystemBase, ICommittee {
 
         // S8 keys for the bridge (validated there: V1–V4)
         return st.keysOf(next);
+    }
+
+    /// BRIDGE, mid-epoch: replace seated members that missed EVICT_AFTER consecutive blocks
+    /// (STAKING.recordSigners reports them). Each is swapped 1:1 for a replacement drawn from the
+    /// last draw's ready list with the last draw's seed, so the committee never shrinks and an
+    /// attacker who knocks members offline controls only how many draws happen, not which ones.
+    /// No replacement found ⇒ the member stays. Evicted members are not jailed (a short outage
+    /// costs the seat, nothing else) and not drawn back before the next epoch-end draw (they join
+    /// lastRemoved); they are paid at the epoch end for the blocks they signed.
+    function evict(uint64[] calldata ids) external onlySystem returns (bytes32[] memory, address[] memory) {
+        IStaking st = IStaking(Sys.STAKING);
+        uint32 e = currentEpoch;
+        uint64[] memory cur = committee;
+        uint64[] memory prev = lastRemoved;
+        uint64[] memory out = new uint64[](ids.length);
+        uint64[] memory added = new uint64[](ids.length);
+        uint256 n;
+        uint256 used = evictedIn[e];
+        for (uint256 i; i < ids.length && used < Sys.MAX_CHANGE; ++i) {
+            uint256 pos = _indexOf(cur, ids[i]);
+            if (pos == type(uint256).max || _has(out, n, ids[i])) continue;
+            uint64 alt = _replacement(st, e, prev, added, n);
+            if (alt == 0) break; // pool exhausted: keep the member rather than shrink the committee
+            for (uint256 k = pos; k + 1 < cur.length; ++k) cur[k] = cur[k + 1]; // keep seating order
+            cur[cur.length - 1] = alt; // newest seat last (seatedEpoch e + 1, like the next draw)
+            seatedEpoch[alt] = e + 1; // not judged for downtime in this partial epoch
+            (out[n], added[n]) = (ids[i], alt);
+            n += 1;
+            used += 1;
+            emit Evicted(e, ids[i], alt);
+        }
+        if (n == 0) return st.keysOf(committee);
+        assembly ("memory-safe") {
+            mstore(out, n)
+            mstore(added, n)
+        }
+        st.setSeated(out, false);
+        st.setSeated(added, true);
+        committee = cur;
+        evictedIn[e] = used;
+        for (uint256 i; i < n; ++i) {
+            if (!_has(prev, prev.length, out[i])) lastRemoved.push(out[i]); // paid once at the epoch end
+        }
+        return st.keysOf(cur);
+    }
+
+    function _replacement(IStaking st, uint32 e, uint64[] memory prev, uint64[] memory added, uint256 nAdded)
+        internal
+        returns (uint64)
+    {
+        uint32 de = lastDrawEpoch;
+        uint256 len = st.readyLength(de);
+        if (len == 0) return 0;
+        uint256 k = evictDraws[e];
+        for (uint256 t; t < Sys.EVICT_DRAW_ATTEMPTS; ++t) {
+            uint64 v = st.readyAt(de, _uniform(keccak256(abi.encodePacked(lastDrawSeed, "EVICT", block.chainid, e, k)), len));
+            k += 1;
+            // live (attested in the last or this epoch), drawable, and not already paid as a leaver
+            if (
+                st.drawable(v) && st.lastAttestEpoch(v) + 1 >= e && !_has(prev, prev.length, v)
+                    && !_has(added, nAdded, v)
+            ) {
+                evictDraws[e] = k;
+                return v;
+            }
+        }
+        evictDraws[e] = k;
+        return 0;
+    }
+
+    function _indexOf(uint64[] memory a, uint64 x) internal pure returns (uint256) {
+        for (uint256 i; i < a.length; ++i) {
+            if (a[i] == x) return i;
+        }
+        return type(uint256).max;
     }
 
     // ------------------------------------------------------------------ views
@@ -267,6 +350,28 @@ contract SystemCommittee is SystemBase, ICommittee {
     }
 
     /// Uniform integer in [0, n) from a hash, by rejection sampling (no modulo bias).
+    /// S6 caps (pure, symbolically checked in test/Caps.t.sol): of `forced` removal candidates the
+    /// first `nForced` leave, each only while the committee after it, plus the drawn replacements
+    /// that can fill it, stays >= MIN_SIZE (the condition only weakens, so the leavers are a prefix);
+    /// `fill` drawn members fill empty seats; `r` rotation members are swapped for drawn ones.
+    /// Never more than MAX_CHANGE removals or additions.
+    function _caps(uint256 curLen, uint256 forcedLen, uint256 rotLen, uint256 drawnLen, uint256 maxChange)
+        internal
+        pure
+        returns (uint256 nForced, uint256 fill, uint256 r)
+    {
+        uint256 size = curLen;
+        while (
+            nForced < forcedLen && nForced < maxChange
+                && size - 1 + _min(drawnLen, Sys.COMM_SIZE - size + 1) >= Sys.MIN_SIZE
+        ) {
+            nForced += 1;
+            size -= 1;
+        }
+        fill = _min3(drawnLen, Sys.COMM_SIZE - size, maxChange);
+        r = _min3(rotLen, drawnLen - fill, _min(maxChange - nForced, maxChange - fill));
+    }
+
     function _uniform(bytes32 x, uint256 n) internal pure returns (uint256) {
         uint256 rem = (type(uint256).max % n + 1) % n; // 2^256 mod n
         uint256 y = uint256(x);

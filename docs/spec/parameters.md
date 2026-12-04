@@ -22,7 +22,9 @@ All parameters change only through a coordinated chain upgrade (ADR-0005). Heigh
 | P-RAND-no_reveal_slash | RAND | Ratio | 1% | 0% | 10% | of bond | upgrade | randomness.md |
 | P-FIN-interval | FIN | uint32 | 300 (10 min) | 100 | 1,800 | blocks | upgrade | finality.md |
 | P-FIN-slash_double_attest | FIN | Ratio | 100% | 50% | 100% | of bond | upgrade | finality.md |
-| P-FIN-halt_timeout | FIN | Duration | 30 min | 10 min | 24 h | wall-clock (runbook only) | runbook | finality.md |
+| P-FIN-halt_timeout | FIN | Duration | 30 min | 10 min | 24 h | wall-clock (app.toml `recovery-halt-timeout`) | operator | finality.md |
+| P-COMM-evict_after | COMM | uint64 | 150 (devnet 15) | 10 | epoch_length | consecutive missed blocks | chain upgrade | committee.md |
+| P-COMM-evict_draw_attempts | COMM | uint16 | 16 | 1 | 64 | draws | chain upgrade | committee.md |
 | P-TOKEN-total_supply | TOKEN | Amount | 510,000,000 | — | — | coin | constant | tokenomics.md |
 | P-TOKEN-reserve_genesis | TOKEN | Amount | 153,000,000 | — | — | coin | genesis | tokenomics.md |
 | P-TOKEN-admin_genesis | TOKEN | Amount | 357,000,000 | — | — | coin | genesis | tokenomics.md |

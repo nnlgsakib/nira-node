@@ -27,6 +27,68 @@
  },
  {
   "type": "function",
+  "name": "evict",
+  "inputs": [
+   {
+    "name": "ids",
+    "type": "uint64[]",
+    "internalType": "uint64[]"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bytes32[]",
+    "internalType": "bytes32[]"
+   },
+   {
+    "name": "",
+    "type": "address[]",
+    "internalType": "address[]"
+   }
+  ],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "evictDraws",
+  "inputs": [
+   {
+    "name": "",
+    "type": "uint32",
+    "internalType": "uint32"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "evictedIn",
+  "inputs": [
+   {
+    "name": "",
+    "type": "uint32",
+    "internalType": "uint32"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
   "name": "getCommittee",
   "inputs": [],
   "outputs": [
@@ -158,11 +220,6 @@
     "name": "haltHeight",
     "type": "uint64",
     "internalType": "uint64"
-   },
-   {
-    "name": "signers",
-    "type": "uint64[]",
-    "internalType": "uint64[]"
    }
   ],
   "outputs": [
@@ -250,6 +307,31 @@
     "type": "uint256",
     "indexed": false,
     "internalType": "uint256"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
+  "name": "Evicted",
+  "inputs": [
+   {
+    "name": "epoch",
+    "type": "uint32",
+    "indexed": true,
+    "internalType": "uint32"
+   },
+   {
+    "name": "id",
+    "type": "uint64",
+    "indexed": true,
+    "internalType": "uint64"
+   },
+   {
+    "name": "replacement",
+    "type": "uint64",
+    "indexed": false,
+    "internalType": "uint64"
    }
   ],
   "anonymous": false

@@ -143,10 +143,10 @@ contract CommitteeTest is Base {
         for (uint256 i; i < 100; ++i) s[i] = st.consAddr(consKey(i));
         for (uint256 i = 100; i < 150; ++i) s[i] = address(uint160(i));
         vm.startPrank(Sys.SYSTEM_CALLER);
-        st.recordSigners(1, s);
+        st.recordSigners(1, s, new address[](0));
         _coolAll();
         uint256 g = gasleft();
-        st.recordSigners(2, s);
+        st.recordSigners(2, s, new address[](0));
         g -= gasleft();
         vm.stopPrank();
         emit log_named_uint("recordSigners gas", g);

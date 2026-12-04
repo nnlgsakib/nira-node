@@ -34,7 +34,7 @@ func TestDutyFormat(t *testing.T) {
 		to   common.Address
 		data []byte
 	}{
-		{sysabi.Staking, must(sysabi.StakingABI.Pack("recordSigners", uint64(1), []common.Address{}))},
+		{sysabi.Staking, must(sysabi.StakingABI.Pack("recordSigners", uint64(1), []common.Address{}, []common.Address{}))},
 		{sysabi.Committee, must(sysabi.CommitteeABI.Pack("currentEpoch"))},
 		{sysabi.Staking, must(sysabi.StakingABI.Pack("unjail"))},
 	} {

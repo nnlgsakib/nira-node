@@ -2,11 +2,9 @@ package sysvalset
 
 import (
 	"crypto/sha256"
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"math/big"
-	"sort"
 
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
@@ -17,6 +15,7 @@ import (
 
 	"github.com/cosmos/evm/x/vm/statedb"
 
+	"nira/duty"
 	"nira/sysabi"
 )
 
@@ -45,8 +44,29 @@ func RecoveryStateHash(appState []byte) ([32]byte, error) {
 
 // RecoveryDigest = keccak256("nira-recovery-v1" ‖ chainId (32) ‖ haltHeight (8) ‖ stateHash).
 func RecoveryDigest(chainID *big.Int, haltHeight int64, stateHash [32]byte) common.Hash {
-	return crypto.Keccak256Hash([]byte("nira-recovery-v1"), common.LeftPadBytes(chainID.Bytes(), 32),
-		binary.BigEndian.AppendUint64(nil, uint64(haltHeight)), stateHash[:])
+	return duty.RecoveryDigest(chainID, haltHeight, stateHash)
+}
+
+// RecoveryQuorum is the rule InitChain applies to a recovery: the signers are more than 2/3 of
+// the Active pool (who restarts the chain) and more than 1/3 of the committee at the halt. The
+// second part makes the restart safe: a halted chain needs more than 2/3 of that committee to
+// sign its next blocks, and signers lock their consensus key before they sign the recovery
+// (automatic recovery) or stop their node (manual), so the halted chain can never continue
+// unless validators sign both, which needs the BFT assumption to fail.
+func RecoveryQuorum(signers map[uint64]bool, active int, committee []uint64) error {
+	if len(signers)*3 <= active*2 {
+		return fmt.Errorf("recovery: %d valid signatures, need more than 2/3 of %d active validators", len(signers), active)
+	}
+	n := 0
+	for _, id := range committee {
+		if signers[id] {
+			n++
+		}
+	}
+	if n*3 <= len(committee) {
+		return fmt.Errorf("recovery: %d of %d committee members signed, need more than 1/3", n, len(committee))
+	}
+	return nil
 }
 
 // SetRecovery gives InitGenesis the values it cannot see itself (whole app_state, chain id).
@@ -80,15 +100,16 @@ func (k *Keeper) contractsInitialized(ctx sdk.Context) (bool, error) {
 	return out[0].(uint64) > 0, nil
 }
 
-// Recover verifies the recovery signatures (> 2/3 of the Active pool, distinct validators,
-// current duty keys) and lets COMMITTEE.recover draw the new committee from the signers.
+// Recover verifies the recovery signatures (RecoveryQuorum: distinct Active validators by their
+// current duty keys) and lets COMMITTEE.recover draw the new committee from the Active pool. The
+// signatures authorize the restart but do not shape the new state: nodes that collected different
+// valid signature sets start the same chain.
 func (k *Keeper) Recover(ctx sdk.Context, p Params, r Recovery) ([]Member, error) {
 	if k.chainID == nil {
 		return nil, fmt.Errorf("recovery: state hash not set")
 	}
 	digest := RecoveryDigest(k.chainID, r.HaltHeight, k.recoveryHash)
 	seen := map[uint64]bool{}
-	var ids []uint64
 	for i, s := range r.Signatures {
 		sig, err := hexutil.Decode(s)
 		if err != nil || len(sig) != 65 {
@@ -118,17 +139,18 @@ func (k *Keeper) Recover(ctx sdk.Context, p Params, r Recovery) ([]Member, error
 			continue
 		}
 		seen[id] = true
-		ids = append(ids, id)
 	}
 	out, err := k.view(ctx, sysabi.Staking, "activeCount")
 	if err != nil {
 		return nil, err
 	}
 	active := int(out[0].(uint32))
-	if len(ids)*3 <= active*2 {
-		return nil, fmt.Errorf("recovery: %d valid signatures, need more than 2/3 of %d active validators", len(ids), active)
+	if out, err = k.view(ctx, sysabi.Committee, "getCommittee"); err != nil {
+		return nil, err
 	}
-	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	if err := RecoveryQuorum(seen, active, out[0].([]uint64)); err != nil {
+		return nil, err
+	}
 	var set []Member
 	check := func(ret []byte) (err error) {
 		if set, err = decodeCommittee(ret); err != nil {
@@ -136,7 +158,7 @@ func (k *Keeper) Recover(ctx sdk.Context, p Params, r Recovery) ([]Member, error
 		}
 		return ValidateSet(pubKeys(set), nil, p.MaxSize, p.MaxSize)
 	}
-	if _, err := k.systemCall(ctx, p, p.CommitteeContract, recoveryGas, check, "recover", uint64(r.HaltHeight), ids); err != nil {
+	if _, err := k.systemCall(ctx, p, p.CommitteeContract, recoveryGas, check, "recover", uint64(r.HaltHeight)); err != nil {
 		return nil, err
 	}
 	return set, nil

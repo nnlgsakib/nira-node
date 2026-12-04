@@ -40,6 +40,8 @@ library Sys {
     uint256 internal constant MIN_SIZE = P.MIN_SIZE;
     uint256 internal constant MAX_DRAW_ATTEMPTS = P.MAX_DRAW_ATTEMPTS;
     uint64 internal constant EPOCH_LENGTH = P.EPOCH_LENGTH;
+    uint64 internal constant EVICT_AFTER = P.EVICT_AFTER;
+    uint256 internal constant EVICT_DRAW_ATTEMPTS = 16; // replacement draws tried per eviction
 
     // --- RAND ----------------------------------------------------------------------------------
     uint32 internal constant NO_REVEAL_SLASH_PPM = 10_000; // 1%
@@ -95,6 +97,7 @@ struct Validator {
     uint64 unbondEndHeight;
     uint32 signEpoch;
     uint32 signCount;
+    uint64 lastSigned; // block that recorded this validator's last commit signature (or its seating)
     // slot 4
     address duty; // node-held duty key: attest, commit/reveal, unjail after downtime (ADR-0013)
 }
@@ -106,10 +109,12 @@ interface IStaking {
     function dutyOf(address signer, uint64 height) external view returns (uint64);
     function markReady(uint64 id) external;
     function activeCount() external view returns (uint32);
+    function lastId() external view returns (uint64);
     function signedIn(uint64 id, uint32 epoch) external view returns (uint32);
     function readyLength(uint32 epoch) external view returns (uint256);
     function readyAt(uint32 epoch, uint256 i) external view returns (uint64);
     function drawable(uint64 id) external view returns (bool);
+    function lastAttestEpoch(uint64 id) external view returns (uint32);
     function statusOf(uint64[] calldata ids) external view returns (Status[] memory);
     function keysOf(uint64[] calldata ids) external view returns (bytes32[] memory keys, address[] memory ops);
     function genesisRegister(address[] calldata ops, bytes32[] calldata keys, address[] calldata duties)

@@ -23,6 +23,7 @@ INF duty queued duty=attest height=4201 module=nira-duty
 | Low signers | `nira_last_commit_signers < 0.67 * nira_committee_size` | warn |
 | Epoch stuck | `delta(nira_epoch[2h]) == 0` (mainnet) | warn |
 | Slashes | `increase(nira_slashed_nira_total[1h]) > 0` | warn |
+| Evictions | `increase(nira_committee_evictions_total[1h]) > 0` | warn |
 
 ## Your own validator
 
@@ -44,5 +45,7 @@ curl -s localhost:1317/nira/v1/validators/<id> | jq '{status, seated, bond, sign
 - `WRN duty key not bound to a validator` on a node that should be validating
 - `ERR system call failed`
 - `ERR validator duties disabled: duty key`
+- `WRN halt recovery:` (any): the node is in an [automatic recovery](halt-recovery)
+- `ERR halt recovery: this node precommitted a block above the halt height` — operators must decide
 
 See [Metrics](../api/metrics) and [Logs](../api/logs) for the full lists.

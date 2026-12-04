@@ -2,11 +2,13 @@ package sysvalset
 
 import (
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"math/big"
 	"time"
 
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/core"
 	ethtypes "github.com/ethereum/go-ethereum/core/types"
 	"github.com/prometheus/client_golang/prometheus"
@@ -31,6 +33,7 @@ var (
 	mEpochSeconds = promauto.NewGauge(prometheus.GaugeOpts{Namespace: "nira", Name: "epoch_transition_seconds", Help: "Wall time of the last epoch transition system call"})
 	mEpochGas     = promauto.NewGauge(prometheus.GaugeOpts{Namespace: "nira", Name: "epoch_transition_gas", Help: "Gas used by the last onEpochEnd"})
 	mBlockGas     = promauto.NewGauge(prometheus.GaugeOpts{Namespace: "nira", Name: "record_signers_gas", Help: "Gas used by the last recordSigners"})
+	mEvicted      = promauto.NewCounter(prometheus.CounterOpts{Namespace: "nira", Name: "committee_evictions_total", Help: "Committee members replaced mid-epoch after missing EVICT_AFTER blocks"})
 	mFinalized    = promauto.NewGauge(prometheus.GaugeOpts{Namespace: "nira", Name: "last_finalized_checkpoint", Help: "Height of the newest finalized checkpoint"})
 	mCheckpoint   = promauto.NewGauge(prometheus.GaugeOpts{Namespace: "nira", Name: "last_opened_checkpoint", Help: "Height of the newest opened checkpoint"})
 	mCallFailures = promauto.NewCounterVec(prometheus.CounterOpts{Namespace: "nira", Name: "system_call_failures_total", Help: "Failed bridge system calls"}, []string{"call"})
@@ -203,4 +206,15 @@ func logBlock(ctx sdk.Context, p Params, committee int) {
 		kv = append(kv, "duties_failed", sum.dutyFailed)
 	}
 	logger(ctx).Info("nira block", kv...)
+}
+
+// emitSystemTx records a consensus-level EVM call as a FinalizeBlock event for JSON-RPC
+// (sysabi.SystemTx). Events are not part of the app hash: this changes no state.
+func emitSystemTx(ctx sdk.Context, from, to common.Address, input []byte, gasUsed uint64, logs []*ethtypes.Log) {
+	tx := sysabi.SystemTx{From: from, To: to, Input: input, GasUsed: hexutil.Uint64(gasUsed), Logs: make([]sysabi.SystemLog, len(logs))}
+	for i, l := range logs {
+		tx.Logs[i] = sysabi.SystemLog{Address: l.Address, Topics: l.Topics, Data: l.Data}
+	}
+	bz, _ := json.Marshal(tx)
+	ctx.EventManager().EmitEvent(sdk.NewEvent(sysabi.EventSystemTx, sdk.NewAttribute("tx", string(bz))))
 }

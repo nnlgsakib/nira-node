@@ -1,7 +1,7 @@
 # Checkpoint finality spec
 
 - Spec ID: FIN
-- Version: 0.4 — 2026-12-04
+- Version: 0.5 — 2026-12-05
 - Status: specified
 - Mechanism skill: protocol-consensus
 - Requirements covered: R-N7, R-N8
@@ -75,8 +75,16 @@ The node's duty runner signs `Attest` for each open checkpoint and submits it as
 If no block is committed for `P-FIN-halt_timeout` (wall-clock, operator procedure, not consensus). Tool: `nirad recovery` (`x/sysvalset/recovery*.go`), contract side `COMMITTEE.recover`.
 1. Operators stop their nodes and `nirad export` the state at the last committed height H. `nirad recovery prepare --halt-height H` adds the record `sysvalset.recovery{halt_height: H, signatures: []}`, sets `initial_height = H+2` and empties the CometBFT genesis validators. H+1 is skipped: it was never committed but validators may have voted on it in the halted rounds, and their CometBFT sign state is reset by the restart.
 2. Each operator compares `nirad recovery hash` with their own `prepare` output and signs with the duty key (`nirad recovery sign`): `digest = keccak256("nira-recovery-v1" ‖ chainId(32) ‖ H(8) ‖ stateHash)`, `stateHash = sha256(canonical JSON of app_state with the signature list emptied)`. A signature over a different state recovers to an unknown address and does not count.
-3. Signatures are added to the file (`nirad recovery add-signatures`). At InitChain every node recovers the signers, keeps distinct Active validators, and requires `3·signers > 2·activeCount`; otherwise the node refuses to start.
-4. `COMMITTEE.recover(H, signers)` seats a committee drawn **only from the signers** (they proved they are online): partial Fisher–Yates over the sorted signer ids with `seed = keccak256(mix[currentEpoch] ‖ "RECOVERY" ‖ chainId ‖ H)`, `min(signers, P-COMM-size)` seats. Old members not drawn are unseated with **no jail and no slash** (non-signing during a halt is not provable); if they stay offline the inactivity rule (STAKE) jails them later. No team key is involved.
+3. Signatures are added to the file (`nirad recovery add-signatures`). At InitChain every node recovers the signers, keeps distinct Active validators, and requires `3·signers > 2·activeCount` **and** more than 1/3 of the committee at H among them (`RecoveryQuorum`); otherwise the node refuses to start. The second condition makes the restart safe: the halted chain needs more than 2/3 of that committee for its next block, and signers have locked their consensus key (automatic) or stopped their node (manual), so it cannot continue unless validators sign both, which needs the BFT assumption to fail.
+4. `COMMITTEE.recover(H)` seats a committee drawn from the **whole Active pool** (COMM spec, Recover): partial Fisher–Yates over the Active ids with `seed = keccak256(mix[currentEpoch] ‖ "RECOVERY" ‖ chainId ‖ H)`, `min(active, P-COMM-size)` seats. The signatures authorize the restart but do not shape the new state, so any valid signature set gives the same chain. Old members not drawn are unseated with **no jail and no slash** (non-signing during a halt is not provable); if they stay offline the inactivity rule (STAKE) jails them later. No team key is involved.
+
+Automatic recovery (`x/sysvalset/recovery_auto.go`, `recovery_app.go`; app.toml `[nira] recovery-auto`, default on, `recovery-halt-timeout`, default 30 min = P-FIN-halt_timeout). The node runs steps 1–3 itself:
+- no block for the timeout ⇒ it records `recovery/state.json {export, H}` and stops; its supervisor restarts it;
+- before CometBFT loads: `nirad export`, `prepare`, the recovery vote signed by the duty key (the signer builds the digest itself, local or remote), then the **lock**: `priv_validator_state.json` is set to the highest height, so CometBFT's own double-sign protection refuses every vote and proposal on the halted chain (the real state is kept and restored later). A node whose last signature is a precommit for a block above H does not vote (that block may be committed somewhere) and leaves the decision to operators;
+- it runs on the halted chain only to gossip votes (`duty.RecoveryMagic`, mempool, never in a block: PrepareProposal drops them, ProcessProposal rejects a block with one; re-gossiped every 30 s) and counts those for its own (H, state hash) from Active duty keys;
+- at `RecoveryQuorum` it writes the signatures into the genesis, gossips all votes once more, restarts, moves `data` to `data.halt-H`, installs the genesis (old one kept), restores the real sign state and starts at H+2; it relays the quorum votes for 43,200 blocks so validators that were offline reach the quorum themselves and follow;
+- a block above H on the halted chain at any point ⇒ the node unlocks, drops its recovery files and restarts normally (`nirad recovery unlock` does the same by hand).
+Verified on the localnet (2026-12-05): 11 validators, 4 stopped ⇒ halt; 7 votes (not a quorum) ⇒ locked, waiting; a returning node made 8 ⇒ every node restarted into the same chain at H+2, supply exact; the 3 nodes that were down for the whole vote joined later from relayed votes with the same app hash. An isolated node locked at its own H and unlocked when the network reappeared.
 
 Restart from export without a recovery record keeps the exported validator set (no `initGenesis`): used for planned restarts and halt-height upgrades.
 
@@ -92,7 +100,7 @@ Restart from export without a recovery record keeps the exported validator set (
 |---|---|---|---|---|---|---|---|
 | P-FIN-interval | uint32 | 300 (≈ 10 min) | 100 | 1,800 | blocks | chain upgrade | must divide P-COMM-epoch_length |
 | P-FIN-slash_double_attest | Ratio | 100% | 50% | 100% | of bond | chain upgrade | new reports only |
-| P-FIN-halt_timeout | Duration | 30 min | 10 min | 24 h | wall-clock (off-chain runbook only) | runbook | — |
+| P-FIN-halt_timeout | Duration | 30 min | 10 min | 24 h | wall-clock, per node (app.toml `recovery-halt-timeout`) | operator | next halt |
 
 Finality threshold is fixed at strictly > 2/3 (not a parameter).
 
@@ -163,5 +171,6 @@ Signature aggregation (BLS) can replace per-validator Attest later without chang
 ## Changelog
 - 0.1 — initial
 - 0.2 — 2026-12-04 implementation: checkpoint stores its attester budget; attestations tracked in per-checkpoint bitmaps; malformed signatures revert ErrBadSig (deviation 9). Code: SystemFinality.sol
+- 0.5 — 2026-12-05 automatic halt recovery (node-side, consensus-key lock), quorum also needs more than 1/3 of the committee at H, recovered committee drawn from the whole Active pool (any valid signature set gives the same chain).
 - 0.4 — 2026-12-04 halt recovery built: committee drawn from the signers, initial height H+2, keccak digest over the state hash, no jail for unseated members; restart from export keeps the set. Duty signer guard refuses a second hash per checkpoint height.
 - 0.3 — 2026-12-04 ADR-0013: attestations signed by the duty key, delivered as zero-fee duty txs; accepted attestation ⇒ STAKE.MarkReady; double-attest attribution via dutyOf(signer, height).

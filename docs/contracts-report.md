@@ -8,15 +8,15 @@
 ## Design constraints from the platform
 - **Genesis predeploys, not deployments.** Runtime code is placed at fixed addresses in genesis; constructors never run. Therefore no constructors, no immutables (checked by `scripts/localnet.py`), no proxies. OZ `EIP712` is not used (it caches the domain in immutables); the domain separator is computed per call.
 - **Parameters are constants** in `System.sol` (`library Sys`). A parameter change ships new code in a chain upgrade (ADR-0005), so there is no setter and no admin role anywhere.
-- **Bridge entry points** (`onlySystem`, `0xff…fe`, no key): `STAKING.recordSigners`, `STAKING.applyEvidence`, `COMMITTEE.onEpochEnd`, `COMMITTEE.initGenesis`, `COMMITTEE.recover`, `FINALITY.openCheckpoint`. Contract-to-contract calls are restricted with `onlyFrom(<fixed address>)`.
+- **Bridge entry points** (`onlySystem`, `0xff…fe`, no key): `STAKING.recordSigners`, `STAKING.applyEvidence`, `COMMITTEE.onEpochEnd`, `COMMITTEE.evict`, `COMMITTEE.initGenesis`, `COMMITTEE.recover`, `FINALITY.openCheckpoint`. Contract-to-contract calls are restricted with `onlyFrom(<fixed address>)`.
 
-| Contract | Address | Runtime size | sha256(runtime)[:16] |
+| Contract | Address | Runtime size (mainnet build, 2026-12-05) | sha256(runtime)[:16] |
 |---|---|---|---|
-| SystemStaking | 0x…1000 | 10,369 B | 110a3528ac79b975 |
-| SystemCommittee | 0x…1001 | 9,187 B | 0efc32878408f84b |
-| SystemRandom | 0x…1002 | 3,129 B | 884798e57cab0913 |
-| SystemFinality | 0x…1003 | 3,956 B | 8a55239eb779566c |
-| SystemReserve | 0x…1004 | 2,148 B | e2a3a18f7dba688a |
+| SystemStaking |  | 14,704 B | 3782010ba73fccf2 |
+| SystemCommittee |  | 14,718 B | bd06835874afc4f8 |
+| SystemRandom |  | 3,178 B | 676f1754273bc5d2 |
+| SystemFinality |  | 4,396 B | 620d9e4d1f25a1d8 |
+| SystemReserve |  | 2,489 B | bb282f704e4ec269 |
 | ed25519 precompile (Go, `precompiles/ed25519`) | 0x…0E25 | — | — |
 
 ## Tests — `forge test`: 56 passed, 0 failed
@@ -53,7 +53,31 @@ Slither 102 detectors (final run):
 | Low `events-maths` `payAttester` | accepted: `Attested` event in FINALITY carries the same information |
 | Informational assembly / costly-loop / low-level-calls | accepted: array length trims; counters in bounded loops; ETH transfers + precompile staticcall |
 
-Aderyn: not run (not installed) — to do before audit.
+Aderyn: see "Pre-testnet checks" below.
+
+### Pre-testnet checks (2026-12-04)
+- **Slither re-run** (all detectors, `lib/` and `test/` filtered) after the inactivity and recovery changes: no new
+  finding class. New instances are `reentrancy-no-eth`/`reentrancy-benign` on `COMMITTEE.recover` — same verdict as
+  `onEpochEnd`: callees are the system contracts at fixed addresses.
+- **Halmos 0.3** (`test/Caps.t.sol`, `halmos --contract CapsCheck --loop 40`):
+  - `check_caps` — **proved for all inputs**, mainnet and devnet profiles (6,273 / 6,318 paths, no loop bound hit).
+    The S6 cap arithmetic was extracted from `onEpochEnd` into the pure `_caps` the contract calls, so the proof covers
+    the deployed code. Properties: only candidates leave; removals ≤ MAX_CHANGE (INV-COMM-4); additions ≤ MAX_CHANGE
+    and ≤ drawn; size ≤ COMM_SIZE (INV-COMM-3); size ≥ min(previous, MIN_SIZE), and ≥ MIN_SIZE after any forced
+    removal (INV-COMM-2). The extraction relies on forced removals forming a prefix (the guard only weakens as size
+    shrinks and removals grow); all 68 earlier tests pass unchanged.
+  - `check_uniform` — `_uniform(x, n) < n` for all x, n ≥ 1, explored to 40 rejection rounds (each round has
+    probability < 2⁻¹²⁸ beyond the first); the bound holds structurally (`y % n`).
+  - Same properties fuzzed 20,000 runs per profile (`testFuzz_caps`, `testFuzz_uniform`).
+- **Aderyn 0.6.8** (built from source; 5 high, 6 low — all triaged, no code change):
+  | Finding | Verdict |
+  |---|---|
+  | H-1 ETH sent without address check (`withdraw`, `reportInactive`) | false positive: `withdraw` pays the caller's own operator; `reportInactive` pays RESERVE (fixed address) |
+  | H-2 state change after external call (`COMMITTEE.initGenesis`, `recover`, `onEpochEnd`) | false positive: callees are STAKING/RANDOM at fixed addresses, code changes only by fork (same as Slither) |
+  | H-3 contract name `Params` reused | intended: `src/params/{devnet,mainnet}/Params.sol` selected by profile remapping |
+  | H-4 strict equality on balance in `STAKING.initGenesis` | accepted: runs once at genesis (no block before it, so no forced ETH); reverts once `lastId != 0` |
+  | H-5 unsafe casts (`uint128(budget)`, `uint96(amt)`) | false positive: bounded (budget ≤ supply < 2¹²⁸, amt ≤ bond), annotated |
+  | L-1…L-6 costly loops, literals, revert in loop, state change without event, uninitialized locals | accepted: loops bounded by params; revert-in-loop is input validation (`recover` ascending ids); `payAttester` event in FINALITY; zero-init locals intended |
 
 ## Spec deviations (specs updated to v0.2)
 1. COMM S6: a forced removal is allowed if the committee **after adding the drawn replacements** stays ≥ `min_size` (v0.1 checked before adds, so a 4-member committee could never drop a jailed member even with replacements ready). INV-COMM-2 unchanged.
@@ -84,8 +108,21 @@ Aderyn: not run (not installed) — to do before audit.
   signers)` (bridge entry point, InitChain of a recovery genesis only). New tests: `Inactivity.t.sol` (4),
   `Recovery.t.sol` (3), `Scale.t.sol` (mainnet profile, cold storage via `vm.cool`: worst-case epoch transition
   11,691,485 gas of the 30 M cap; `recordSigners` with 133 signers 795,505 gas of 3 M). **68 tests pass.**
-  Runtime sizes: STAKING 14,241 B, COMMITTEE 11,649 B, FINALITY 4,377 B, RANDOM 3,159 B, RESERVE 2,470 B (limit 24,576).
+  Runtime sizes: STAKING 14,241 B, COMMITTEE 11,732 B (after the `_caps` extraction), FINALITY 4,377 B, RANDOM 3,159 B, RESERVE 2,470 B (limit 24,576).
+
+- Halt tolerance (2026-12-05): **mid-epoch eviction** — `Validator.lastSigned` (slot 3, no new slot),
+  `recordSigners(h, signers, absent)` returns seated members silent for `EVICT_AFTER` blocks (mainnet 150, devnet 15);
+  `COMMITTEE.evict(ids)` swaps each 1:1 for a replacement drawn from the last draw's frozen ready list with a counter
+  seed (`keccak(lastDrawSeed ‖ "EVICT" ‖ chainId ‖ e ‖ k)`, ≤ 16 draws each), never shrinks the committee, and shares
+  `MAX_CHANGE` per epoch with the transition (`evictedIn[e]`; `_caps` takes the remaining budget). **Recovery**:
+  `recover(haltHeight)` draws from the whole Active pool (was: the signers), so the recovered state does not depend on
+  which valid signature set a node collected. New tests: `Evict.t.sol` (7, incl. no re-draw of an evicted member in the same epoch, mutation-checked), `Scale.t.sol` worst-case eviction (33 of
+  100 silent: `recordSigners` 0.82 M of 3 M, `evict` 4.84 M of 30 M), `Recovery.t.sol` rewritten (3). **78 tests pass**
+  (mainnet profile; devnet profile suites pass too). Halmos `check_caps` takes the eviction budget as a fifth symbolic
+  input (evictions + transition removals/additions ≤ `MAX_CHANGE` per epoch): **proved for all inputs** (mainnet profile, 16,164 paths, 1,156 s, `halmos --contract CapsCheck --function check_caps --loop 40`).
+  Slither: new instances only of triaged classes (benign reentrancy into fixed-address system contracts in `evict` and
+  `recover`, bounded calls in a loop in `_replacement`, length-trim assembly).
 
 ## Open before audit
-- Aderyn run; Halmos/symbolic check of `_uniform` and S6 caps.
-- Re-run Slither on the new views; refresh the runtime hash table from the frozen commit.
+- ~~Aderyn run; Halmos/symbolic check of `_uniform` and S6 caps; Slither re-run~~ — done (Pre-testnet checks).
+- Refresh the runtime hash table from the frozen audit commit.

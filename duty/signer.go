@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"sync"
 
+	"github.com/cometbft/cometbft/p2p"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
 )
@@ -28,6 +29,9 @@ type Signer interface {
 	SignAttestation(height uint64, hash common.Hash) ([]byte, error)
 	// Secret is the randomness secret for an epoch, derived from the key.
 	Secret(epoch uint32) (common.Hash, error)
+	// SignRecovery signs RecoveryDigest(haltHeight, stateHash); 65 bytes, v ∈ {0,1}. The signer
+	// builds the digest itself, so it never signs an arbitrary hash for the node.
+	SignRecovery(haltHeight int64, stateHash common.Hash) ([]byte, error)
 }
 
 // AttestationDigest is FINALITY.digest(height, hash): EIP-712 with domain
@@ -67,6 +71,10 @@ func (s *LocalSigner) SignAttestation(height uint64, hash common.Hash) ([]byte, 
 	}
 	sig[64] += 27
 	return sig, nil
+}
+
+func (s *LocalSigner) SignRecovery(haltHeight int64, stateHash common.Hash) ([]byte, error) {
+	return crypto.Sign(RecoveryDigest(s.ChainID, haltHeight, stateHash).Bytes(), s.Key)
 }
 
 func (s *LocalSigner) Secret(e uint32) (common.Hash, error) {
@@ -170,4 +178,26 @@ func (g *Guard) save() error {
 		return err
 	}
 	return os.Rename(tmp, g.path)
+}
+
+// NewSigner returns the node's duty signer: the remote signer at addr (pinned to p2p ID id,
+// authenticated with this node's node_key.json) or, when addr is empty, the local key
+// config/duty_key.json with its guard data/duty_sign_state.json.
+func NewSigner(home, addr, id string, chainID *big.Int) (Signer, error) {
+	if addr != "" {
+		nk, err := p2p.LoadNodeKey(filepath.Join(home, "config", "node_key.json"))
+		if err != nil {
+			return nil, err
+		}
+		return NewRemoteSigner(addr, p2p.ID(id), nk.PrivKey)
+	}
+	k, err := LoadOrCreateKey(KeyFile(home))
+	if err != nil {
+		return nil, err
+	}
+	g, err := LoadGuard(GuardFile(home))
+	if err != nil {
+		return nil, err
+	}
+	return &LocalSigner{Key: k, ChainID: chainID, Guard: g}, nil
 }

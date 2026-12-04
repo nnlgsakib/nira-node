@@ -286,6 +286,11 @@
       "internalType": "uint32"
      },
      {
+      "name": "lastSigned",
+      "type": "uint64",
+      "internalType": "uint64"
+     },
+     {
       "name": "duty",
       "type": "address",
       "internalType": "address"
@@ -390,6 +395,11 @@
       "name": "signCount",
       "type": "uint32",
       "internalType": "uint32"
+     },
+     {
+      "name": "lastSigned",
+      "type": "uint64",
+      "internalType": "uint64"
      },
      {
       "name": "duty",
@@ -656,9 +666,20 @@
     "name": "signers",
     "type": "address[]",
     "internalType": "address[]"
+   },
+   {
+    "name": "absent",
+    "type": "address[]",
+    "internalType": "address[]"
    }
   ],
-  "outputs": [],
+  "outputs": [
+   {
+    "name": "due",
+    "type": "uint64[]",
+    "internalType": "uint64[]"
+   }
+  ],
   "stateMutability": "nonpayable"
  },
  {

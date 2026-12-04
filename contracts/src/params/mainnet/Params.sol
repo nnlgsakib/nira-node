@@ -11,6 +11,7 @@ library P {
     uint256 internal constant MIN_SIZE = 4;
     uint256 internal constant MAX_DRAW_ATTEMPTS = 200;
     uint64 internal constant EPOCH_LENGTH = 1_800; // ≈ 1 h at 2 s
+    uint64 internal constant EVICT_AFTER = 150; // ≈ 5 min of consecutive missed blocks ⇒ replaced mid-epoch
     uint64 internal constant FIN_INTERVAL = 300; // ≈ 10 min
     uint64 internal constant UNBONDING_BLOCKS = 907_200; // 21 d
     uint64 internal constant EVIDENCE_MAX_AGE = 604_800; // 14 d (< unbonding)

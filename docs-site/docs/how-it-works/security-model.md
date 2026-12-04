@@ -71,7 +71,10 @@ Other mechanisms keep the sample close to the pool:
 |---|---|
 | Last-revealer bias in the beacon | accepted and priced; a threshold-signature beacon (BLS or drand) is a possible upgrade that only replaces the seed input |
 | Inactive validators dilute the checkpoint quorum | jailed after 2 silent epochs (inactivity rule), only while finality works |
-| Halt when > 1/3 of the committee is permanently gone | `nirad recovery`: restart at H+2, committee drawn from > 2/3 of the pool that signed the exported state |
+| Halt when > 1/3 of the committee is permanently gone | members silent 150 blocks are evicted mid-epoch, so losses one at a time never reach 1/3; a sudden loss halts, and after 30 min the nodes recover by themselves ([halt recovery](../validators/halt-recovery)): restart at H+2 from the exported state, authorized by > 2/3 of the Active pool and > 1/3 of the halted committee (whose consensus keys are locked), committee drawn from the whole Active pool |
+| Eviction on a small pool | with pool ≈ committee there is rarely a live unseated replacement; members then stay and the epoch-end downtime rule applies |
+| Recovery needs a process supervisor | the node exits twice during recovery; without `Restart=always` (or Docker restart policy) it stays down |
+| Late return after a recovery | a validator that committed randomness before the halt and reaches the recovered chain after that epoch's reveal window loses 1 % (missed reveal) |
 | Duty key on the node | local key with a double-attestation guard, or `nirad duty signer` on a separate host; an HSM/KMS backend is not built |
 | Upgrades without on-chain governance | forks compiled into the binary and scheduled by height; operators install the release before the fork height |
 | No external audit yet | contracts, x/sysvalset and the duty path need one before mainnet |
