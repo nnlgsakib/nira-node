@@ -35,13 +35,15 @@ import (
 
 const (
 	defaultHaltTimeout = 30 * time.Minute // P-FIN-halt_timeout
-	voteResend         = 30 * time.Second // re-gossip every vote, for nodes that joined later
+	voteResend         = 10 * time.Second // re-gossip every vote, for nodes that joined later
 	// after a recovery, its quorum votes are relayed for this many blocks: a validator that was
 	// offline during the vote reaches the quorum itself and follows (≈ 1 day at 2 s)
 	relayBlocks = 43_200
 	// after the quorum, the node gossips all votes once more and waits this long before restarting
 	quorumLinger = 5 * time.Second
-	watchEvery   = 10 * time.Second
+	watchEvery   = 2 * time.Second
+	// late join: distinct signers checked per height; ponytail: past this, fall back to the timeout
+	maxEarlySigners = 1_000
 )
 
 // errNotVoting: no recovery in progress here (yet); the mempool may offer the vote again later.
@@ -67,6 +69,16 @@ type recoveryNode struct {
 	resent    time.Time
 	stopping  bool
 	relay     *sysvalset.AutoRecovery // last applied recovery, its votes relayed
+	auto      bool
+	stop      func() // nil: SIGTERM to this process
+
+	// late join (early): relayed votes for this node's own last height, before its halt timeout
+	earlyH      int64
+	earlyActive int
+	earlyComm   []uint64
+	earlySeen   map[common.Address]bool
+	earlyVotes  map[common.Hash]map[uint64]bool // state hash → valid signers
+	earlyTxs    map[common.Hash][][]byte
 }
 
 // RecoveryPreStart (start command, before CometBFT loads) runs the restart-time phase and tells
@@ -107,7 +119,7 @@ func (app *NiraApp) setupRecovery(home string, opts servertypes.AppOptions) {
 	rn := &recoveryNode{
 		home: home, pvState: cast.ToString(opts.Get("nira.recovery-pv-state")), timeout: timeout,
 		chainID: app.dutyChainID(), log: logger, view: app.Explorer.ViewAt, height: app.LastBlockHeight,
-		last: time.Now(), sigs: map[uint64]string{},
+		last: time.Now(), sigs: map[uint64]string{}, auto: auto,
 	}
 	st, err := sysvalset.LoadAutoRecovery(home)
 	if err != nil {
@@ -131,22 +143,97 @@ func (rn *recoveryNode) watch(auto bool) {
 		rn.mu.Lock()
 		switch {
 		case rn.state == nil && auto:
-			h := rn.height()
-			if h > 0 && time.Since(rn.last) > rn.timeout && !rn.stopping {
-				rn.state = &sysvalset.AutoRecovery{Phase: sysvalset.PhaseExport, HaltHeight: h}
-				if err := rn.state.Save(rn.home); err != nil {
-					rn.log.Error("halt recovery: cannot write state", "err", err)
-					rn.state = nil
-					break
-				}
-				rn.log.Warn("halt recovery: no block for the halt timeout; restarting to vote", "halt_height", h, "timeout", rn.timeout)
-				rn.shutdown()
+			if h := rn.height(); h > 0 && time.Since(rn.last) > rn.timeout && !rn.stopping {
+				rn.begin(h, "no block for the halt timeout; restarting to vote")
 			}
 		case rn.state != nil && rn.state.Phase == sysvalset.PhaseVote && rn.active == 0:
 			rn.loadPool() // the app is ready now; counts own vote
 		}
 		rn.mu.Unlock()
 	}
+}
+
+// begin: start the recovery of the chain halted at h (export, then vote); votes already seen are
+// counted after the restart.
+func (rn *recoveryNode) begin(h int64, why string, votes ...[]byte) {
+	rn.state = &sysvalset.AutoRecovery{Phase: sysvalset.PhaseExport, HaltHeight: h}
+	for _, v := range votes {
+		rn.state.Votes = append(rn.state.Votes, v)
+	}
+	if err := rn.state.Save(rn.home); err != nil {
+		rn.log.Error("halt recovery: cannot write state", "err", err)
+		rn.state = nil
+		return
+	}
+	rn.log.Warn("halt recovery: "+why, "halt_height", h, "timeout", rn.timeout)
+	rn.shutdown()
+}
+
+// early: a node that is not voting and receives relayed votes for its own last height H is behind a
+// recovery. Once they reach the quorum for one state hash (the authority a recovery needs anyway),
+// it starts its own recovery now instead of after the halt timeout: until then every recovered
+// peer drops it for its halted-chain consensus messages and redials at once (CometBFT persistent
+// peers), hundreds of times a second.
+func (rn *recoveryNode) early(tx []byte) {
+	h := rn.height()
+	if !rn.auto || rn.stopping || h <= 0 {
+		return
+	}
+	v, err := duty.ParseRecoveryVote(tx, rn.chainID)
+	if err != nil || v.HaltHeight != h {
+		return
+	}
+	if rn.earlyH != h {
+		out, err := rn.view(h, sysabi.Staking, sysabi.StakingABI, "activeCount")
+		if err != nil {
+			return
+		}
+		c, err := rn.view(h, sysabi.Committee, sysabi.CommitteeABI, "getCommittee")
+		if err != nil {
+			return
+		}
+		rn.earlyH, rn.earlyActive, rn.earlyComm = h, int(out[0].(uint32)), c[0].([]uint64)
+		rn.earlySeen, rn.earlyVotes, rn.earlyTxs = map[common.Address]bool{}, map[common.Hash]map[uint64]bool{}, map[common.Hash][][]byte{}
+	}
+	if rn.earlySeen[v.Signer] || len(rn.earlySeen) >= maxEarlySigners {
+		return
+	}
+	rn.earlySeen[v.Signer] = true
+	id, err := rn.activeSigner(h, v.Signer)
+	if err != nil {
+		return
+	}
+	set := rn.earlyVotes[v.StateHash]
+	if set == nil {
+		set = map[uint64]bool{}
+		rn.earlyVotes[v.StateHash] = set
+	}
+	set[id] = true
+	rn.earlyTxs[v.StateHash] = append(rn.earlyTxs[v.StateHash], tx)
+	if sysvalset.RecoveryQuorum(set, rn.earlyActive, rn.earlyComm) == nil {
+		rn.begin(h, "the network recovered from this height (quorum of relayed votes); restarting to vote", rn.earlyTxs[v.StateHash]...)
+	}
+}
+
+// activeSigner: the id of the Active validator whose duty key is addr, at height h.
+func (rn *recoveryNode) activeSigner(h int64, addr common.Address) (uint64, error) {
+	out, err := rn.view(h, sysabi.Staking, sysabi.StakingABI, "idOfDuty", addr)
+	if err != nil {
+		return 0, err
+	}
+	id := out[0].(uint64)
+	if id == 0 {
+		return 0, errors.New("recovery vote: not a duty key")
+	}
+	if out, err = rn.view(h, sysabi.Staking, sysabi.StakingABI, "getValidator", id); err != nil {
+		return 0, err
+	}
+	var val sysabi.Validator
+	abi.ConvertType(out[0], &val)
+	if sysabi.StatusName(val.Status) != "active" {
+		return 0, errors.New("recovery vote: validator not active")
+	}
+	return id, nil
 }
 
 // loadPool reads the Active pool size and the committee at the halt (the node's state is at H).
@@ -167,6 +254,11 @@ func (rn *recoveryNode) loadPool() {
 			rn.log.Error("halt recovery: own vote not counted", "err", err)
 		}
 	}
+	seen := rn.state.Votes // late join: the relayed votes that started this recovery
+	rn.state.Votes = nil
+	for _, tx := range seen {
+		_ = rn.addLocked(tx) // a vote for another state hash is refused here
+	}
 }
 
 // Add takes a recovery vote from CheckTx/InsertTx.
@@ -177,7 +269,11 @@ func (rn *recoveryNode) Add(tx []byte) error {
 }
 
 func (rn *recoveryNode) addLocked(tx []byte) error {
-	if rn.state == nil || rn.state.Phase != sysvalset.PhaseVote || rn.active == 0 {
+	if rn.state == nil {
+		rn.early(tx)
+		return errNotVoting
+	}
+	if rn.state.Phase != sysvalset.PhaseVote || rn.active == 0 {
 		return errNotVoting
 	}
 	v, err := duty.ParseRecoveryVote(tx, rn.chainID)
@@ -187,24 +283,12 @@ func (rn *recoveryNode) addLocked(tx []byte) error {
 	if v.HaltHeight != rn.state.HaltHeight || v.StateHash != rn.state.StateHash {
 		return errors.New("recovery vote for another halt height or state")
 	}
-	out, err := rn.view(rn.state.HaltHeight, sysabi.Staking, sysabi.StakingABI, "idOfDuty", v.Signer)
+	id, err := rn.activeSigner(rn.state.HaltHeight, v.Signer)
 	if err != nil {
 		return err
 	}
-	id := out[0].(uint64)
-	if id == 0 {
-		return errors.New("recovery vote: not a duty key")
-	}
 	if _, dup := rn.sigs[id]; dup {
 		return errors.New("recovery vote: duplicate")
-	}
-	if out, err = rn.view(rn.state.HaltHeight, sysabi.Staking, sysabi.StakingABI, "getValidator", id); err != nil {
-		return err
-	}
-	var val sysabi.Validator
-	abi.ConvertType(out[0], &val)
-	if sysabi.StatusName(val.Status) != "active" {
-		return errors.New("recovery vote: validator not active")
 	}
 	rn.sigs[id] = hexutil.Encode(v.Sig)
 	rn.txs = append(rn.txs, tx)
@@ -276,6 +360,10 @@ func (rn *recoveryNode) Block(h int64) {
 // shutdown asks the node to stop gracefully; its supervisor starts it again.
 func (rn *recoveryNode) shutdown() {
 	rn.stopping = true
+	if rn.stop != nil { // tests
+		rn.stop()
+		return
+	}
 	p, _ := os.FindProcess(os.Getpid())
 	if err := p.Signal(syscall.SIGTERM); err != nil { // Windows: no SIGTERM
 		go func() { time.Sleep(time.Second); os.Exit(0) }()

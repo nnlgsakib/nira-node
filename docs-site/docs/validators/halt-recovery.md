@@ -49,9 +49,13 @@ What a node does, with H the last committed height:
 If the halted chain makes a block above H while a node is locked (the missing validators came
 back), the node unlocks itself, deletes its recovery files and restarts normally.
 
-A node that was offline during the vote catches up, waits for the timeout, votes, and receives the
-quorum from the recovered nodes, which re-send the votes for about a day. It then follows the
-recovered chain like the others.
+A node that was offline during the vote joins when it starts again: the recovered nodes re-send
+the quorum votes every 10 s for about a day. When the votes it receives for its own last height
+reach the quorum, it starts its own recovery at once instead of waiting for its halt timeout,
+counts those votes with its own and follows the recovered chain like the others (about 20 s on the
+localnet). Until then its recovered peers drop it for its old-chain messages and it reconnects
+immediately, which floods both logs with `should be lower than initial height`; that stops when it
+joins.
 
 A node whose last signature is a precommit for a block above H does **not** vote: that block may
 be committed somewhere. It logs `not voting — operators must decide` and waits.

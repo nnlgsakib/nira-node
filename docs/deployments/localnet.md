@@ -168,6 +168,34 @@ exactly 510M. A manual `recovery prepare` on stopped node1 produced the same sta
 balance fix, logged a balance fetch at the gap block failing 40 times a minute; it stopped after the
 fix.)
 
+## Repeated recoveries and late join (2026-12-05)
+
+Same 11-node network, three more halts (3 of 7 seated stopped each time), Blockscout attached.
+
+| Halt | Running nodes' restart spread | Late nodes (stopped through the vote) | Result |
+|---|---|---|---|
+| 127 (above) | 8.2 s | joined after their 60 s timeout | all 11 identical; ids 2–4 lost 1 % (offline) |
+| 1674 | 0.25 s | joined after their 60 s timeout (≈ 100 s) | all 11 identical; ids 5–7 lost 1 % (offline); no running validator slashed over 2 epochs |
+| 2507 | — | timeout 30 min; joined after **50 s** (early join, before the saved votes) | all 11 identical; late nodes not slashed |
+| 2662 | 0.47 s | timeout 30 min; joined after **19 s** (early join, saved votes, 10 s re-gossip) | all 11 identical; supply exact |
+
+Found and fixed:
+- **Reconnect storm.** A late node still on the halted chain sends consensus messages for H+1; every
+  recovered node drops it (`should be lower than initial height`) and CometBFT redials persistent
+  peers at once: ≈ 500 reconnects/s per recovered node, 76,000 log lines on node0 for two late
+  joins. With the default 30 min halt timeout this would last 30 min. A late node now starts its
+  recovery as soon as the relayed votes for its height reach the quorum: storm 4,368 lines (19 s),
+  none after it joined.
+- **Blockscout empty-blocks sanitizer** crashed every 10 s on blocks the recovered explorer node no
+  longer serves: disabled (`INDEXER_DISABLE_EMPTY_BLOCKS_SANITIZER`).
+- **Blockscout catch-up loop on a block lost before the recovery** (1640, lost when every container
+  was stopped mid-import): ≈ 340 retries/s until `BLOCK_RANGES=2663..latest`; afterwards no loop and
+  the blocks missed during the Blockscout restart were filled.
+
+Also seen: stopping every node at once and starting them again resumed the chain at the same height
+with no recovery vote; with only 5 of 11 votes the running nodes stayed locked and waited (30 min)
+until the missing voters timed out and voted.
+
 ## Mainnet-profile soak (2026-12-04 22:03 – 2026-12-05 01:07)
 
 Docker Desktop (one Windows host), mainnet profile (committee 100, epoch 1,800, checkpoint interval 300), 9 nodes,

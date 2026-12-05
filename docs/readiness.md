@@ -38,6 +38,7 @@
 | Halt recovery with > 2/3 pool signatures; ≤ 2/3 or tampered state refused | localnet.md §Gap-closing run |
 | Mid-epoch eviction; automatic recovery (lock, no quorum ⇒ wait, quorum ⇒ restart, late nodes join, unlock when the halted chain resumes) | localnet.md §Halt tolerance run |
 | Halt recovery with Blockscout attached: contiguous blocks (gap block at H+1), block time never goes back, no indexer errors | localnet.md §Halt recovery with an explorer attached |
+| Four recoveries on one network; late join without the halt timeout; reconnect storm bounded | localnet.md §Repeated recoveries and late join |
 | Restart from export | localnet.md §Gap-closing run |
 | Inactivity jail + duty unjail | localnet.md §Gap-closing run |
 | Double-attest guard in the signer, remote signer authentication | `duty/signer_test.go` |
@@ -59,7 +60,7 @@
 | Residual: eviction on a small pool | with pool ≈ committee a live unseated replacement is rare; the member then stays and the epoch-end downtime rule applies |
 | Residual: recovery needs a supervisor | the node exits twice; without a restart policy it stays down (documented, halt-recovery page) |
 | Residual: declined node | a node whose last precommit is above H does not vote; operators decide (rare: needs a commit-or-not split at H+1) |
-| Residual: late quorum after recovery | a voter that reaches the quorum after the reveal window of the recovery epoch loses 1 % (seen once, mitigated by re-gossip + 5 s linger, not re-run) |
+| Residual: late quorum after recovery | closed: restart spread 0.25–0.47 s with re-gossip + 5 s linger, no running validator slashed; a late node joins within ≈ 20 s (early join); the reveal window after a recovery is ≥ 1,798 blocks (≈ 1 h) on mainnet, so only a node offline for longer loses 1 %, as for any downtime (localnet.md §Repeated recoveries) |
 | Residual: Byzantine double participation | a validator that signs a recovery vote and also keeps signing the halted chain breaks the lock assumption; needs ≥ 1/3 of that committee Byzantine, outside T2 |
 
 ## Audit package

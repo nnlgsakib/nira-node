@@ -47,11 +47,13 @@ const (
 )
 
 type AutoRecovery struct {
-	Phase      string          `json:"phase"`
-	HaltHeight int64           `json:"halt_height"`
-	StateHash  common.Hash     `json:"state_hash"`
-	Vote       hexutil.Bytes   `json:"vote,omitempty"`  // this node's vote tx (duty.EncodeRecoveryVote)
-	Votes      []hexutil.Bytes `json:"votes,omitempty"` // the quorum (phase apply): relayed after the restart
+	Phase      string        `json:"phase"`
+	HaltHeight int64         `json:"halt_height"`
+	StateHash  common.Hash   `json:"state_hash"`
+	Vote       hexutil.Bytes `json:"vote,omitempty"` // this node's vote tx (duty.EncodeRecoveryVote)
+	// phase apply: the quorum, relayed after the restart; before (late join): the relayed votes that
+	// started this recovery, counted as soon as the node votes
+	Votes []hexutil.Bytes `json:"votes,omitempty"`
 }
 
 func RecoveryDir(home string) string { return filepath.Join(home, "recovery") }
