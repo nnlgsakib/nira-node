@@ -13,7 +13,7 @@ title: nirad CLI
 | `nirad duty register-tx --operator <addr> [--duty <addr>]` | print the `STAKING.register` transaction for the operator wallet (`--duty`: key held by a remote signer) |
 | `nirad duty signer --evm-chain-id <n> --allow <node-ids> [--listen tcp://0.0.0.0:26659]` | run a [remote duty signer](../validators/remote-signer) |
 | `nirad duty signer-id` | print the signer's p2p ID (nodes set it as `duty-signer-id`) |
-| `nirad recovery prepare <exported.json> --halt-height H [-o out]` | turn an export into a [recovery genesis](../validators/halt-recovery) |
+| `nirad recovery prepare <exported.json> --halt-height H [-o out] --home <home>` | turn an export into a [recovery genesis](../validators/halt-recovery); run on the stopped node (reads block H from its block store) |
 | `nirad recovery hash <file>` / `sign <file>` / `add-signatures <file> <sig>…` | compare, sign (duty key) and collect recovery signatures |
 | `nirad recovery unlock --home <home>` | leave an [automatic recovery](../validators/halt-recovery#unlock-by-hand): restore the consensus signing state, delete the recovery files |
 | `nirad genesis validate-genesis` | check `genesis.json` |

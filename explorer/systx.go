@@ -7,19 +7,25 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
+	"os"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	cmtrpctypes "github.com/cometbft/cometbft/rpc/core/types"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	ethtypes "github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/eth/filters"
 	gethrpc "github.com/ethereum/go-ethereum/rpc"
 
 	"github.com/cosmos/cosmos-sdk/client"
 	"github.com/cosmos/cosmos-sdk/server"
+	"github.com/cosmos/cosmos-sdk/types/bech32"
 	evmrpc "github.com/cosmos/evm/rpc"
 	"github.com/cosmos/evm/rpc/backend"
 	evmfilters "github.com/cosmos/evm/rpc/namespaces/ethereum/eth/filters"
@@ -27,6 +33,7 @@ import (
 	rpctypes "github.com/cosmos/evm/rpc/types"
 
 	"nira/sysabi"
+	"nira/x/sysvalset"
 )
 
 // System transactions in JSON-RPC (BSC-style): bridge system calls that emitted events and
@@ -56,7 +63,7 @@ func init() {
 				panic("nirasys: JSON-RPC backend does not implement the filter backend")
 			}
 			return []gethrpc.API{{Namespace: "eth", Version: "1.0", Public: true,
-				Service: &SysEthAPI{sysTxs: &sysTxs{b: b, cc: cc}, fb: fb, filters: evmfilters.NewPublicAPI(sc.Logger, cc, st, fb)}}}
+				Service: &SysEthAPI{sysTxs: &sysTxs{b: b, cc: cc}, fb: fb, filters: evmfilters.NewPublicAPI(sc.Logger, cc, st, fb), genFile: sc.Config.GenesisFile()}}}
 		},
 		SysDebugNamespace: func(_ *server.Context, cc client.Context, _ *stream.RPCStream, b backend.BackendI) []gethrpc.API {
 			return []gethrpc.API{{Namespace: "debug", Version: "1.0", Public: true, Service: &SysDebugAPI{&sysTxs{b: b, cc: cc}}}}
@@ -217,12 +224,84 @@ type SysEthAPI struct {
 	*sysTxs
 	fb      evmfilters.Backend
 	filters *evmfilters.PublicFilterAPI
+
+	genFile string // the recovered chain's genesis: the state at the gap block
+	genOnce sync.Once
+	genBal  map[common.Address]*big.Int
+	genErr  error
+}
+
+// A recovered chain starts at H+2 with an empty CometBFT parent; H+1 was never committed
+// (finality §5). JSON-RPC serves H+1 as an empty gap block (parent: the halt block H) and makes it
+// the parent of H+2, so block numbers and the hash chain stay contiguous for explorers and clients.
+type gap struct {
+	height int64       // H+1; -1: not a recovered chain
+	hash   common.Hash // keccak256("nira-gap-block" ‖ height ‖ hash of H)
+	parent common.Hash // hash of H
+}
+
+var recovered atomic.Pointer[gap]
+
+func recoveryGap() *gap {
+	if g := recovered.Load(); g != nil {
+		return g
+	}
+	s, err := svc()
+	if err != nil {
+		return &gap{height: -1}
+	}
+	ctx, err := s.QueryCtx(s.LastHeight(), false)
+	if err != nil {
+		return &gap{height: -1} // not cached: the store may not be readable yet
+	}
+	g := &gap{height: -1}
+	if r, ok := s.SV.GetRecovered(ctx); ok {
+		g = newGap(r)
+	}
+	recovered.Store(g)
+	return g
+}
+
+func newGap(r sysvalset.Recovered) *gap {
+	h := r.FirstHeight - 1
+	var n [8]byte
+	binary.BigEndian.PutUint64(n[:], uint64(h))
+	return &gap{h, crypto.Keccak256Hash([]byte("nira-gap-block"), n[:], r.Parent), common.BytesToHash(r.Parent)}
+}
+
+func (g *gap) is(n rpctypes.BlockNumber) bool { return g.height > 0 && int64(n) == g.height }
+func (g *gap) isHash(h common.Hash) bool      { return g.height > 0 && h == g.hash }
+func (g *gap) at(bnh rpctypes.BlockNumberOrHash) bool {
+	return (bnh.BlockNumber != nil && g.is(*bnh.BlockNumber)) || (bnh.BlockHash != nil && g.isHash(*bnh.BlockHash))
+}
+
+// block: H+2's header with the gap's number, hash and parent, and no transactions.
+func (a *SysEthAPI) gapBlock(ctx context.Context, g *gap) (map[string]interface{}, error) {
+	next, err := a.b.GetBlockByNumber(ctx, rpctypes.BlockNumber(g.height+1), false)
+	if err != nil || next == nil {
+		return nil, err
+	}
+	b := make(map[string]interface{}, len(next))
+	for k, v := range next {
+		b[k] = v
+	}
+	b["number"] = hexutil.Big(*big.NewInt(g.height))
+	b["hash"], b["parentHash"] = g.hash, g.parent
+	b["miner"] = common.Address{} // no proposer
+	b["transactions"] = []interface{}{}
+	b["gasUsed"] = hexutil.Uint64(0)
+	b["logsBloom"] = ethtypes.Bloom{}
+	b["transactionsRoot"], b["receiptsRoot"] = ethtypes.EmptyRootHash, ethtypes.EmptyReceiptsHash
+	return b, nil
 }
 
 func (a *SysEthAPI) withSys(ctx context.Context, blk map[string]interface{}, fullTx bool) (map[string]interface{}, error) {
 	h, ok := heightOf(blk)
 	if blk == nil || !ok {
 		return blk, nil
+	}
+	if g := recoveryGap(); g.height > 0 && h == g.height+1 {
+		blk["parentHash"] = g.hash
 	}
 	sb, err := a.load(ctx, h)
 	if err != nil || len(sb.txs) == 0 {
@@ -241,7 +320,74 @@ func (a *SysEthAPI) withSys(ctx context.Context, blk map[string]interface{}, ful
 	return blk, nil
 }
 
+// GetBalance at the gap block: the state after H+1 is the state after H, the recovered chain's
+// genesis state; the node holds no committed version for it, so read the genesis balances.
+func (a *SysEthAPI) GetBalance(ctx context.Context, addr common.Address, bnh rpctypes.BlockNumberOrHash) (*hexutil.Big, error) {
+	if !recoveryGap().at(bnh) {
+		return a.b.GetBalance(ctx, addr, bnh)
+	}
+	a.genOnce.Do(func() { a.genBal, a.genErr = genesisBalances(a.genFile) })
+	if a.genErr != nil {
+		return nil, a.genErr
+	}
+	bal := new(big.Int)
+	if v := a.genBal[addr]; v != nil {
+		bal.Set(v)
+	}
+	return (*hexutil.Big)(bal), nil
+}
+
+// genesisBalances: EVM-denom bank balances of a genesis file, by address.
+func genesisBalances(path string) (map[common.Address]*big.Int, error) {
+	bz, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var g struct {
+		AppState struct {
+			EVM struct {
+				Params struct {
+					Denom string `json:"evm_denom"`
+				} `json:"params"`
+			} `json:"evm"`
+			Bank struct {
+				Balances []struct {
+					Address string `json:"address"`
+					Coins   []struct {
+						Denom  string `json:"denom"`
+						Amount string `json:"amount"`
+					} `json:"coins"`
+				} `json:"balances"`
+			} `json:"bank"`
+		} `json:"app_state"`
+	}
+	if err := json.Unmarshal(bz, &g); err != nil {
+		return nil, fmt.Errorf("genesis %s: %w", path, err)
+	}
+	out := map[common.Address]*big.Int{}
+	for _, b := range g.AppState.Bank.Balances {
+		_, raw, err := bech32.DecodeAndConvert(b.Address)
+		if err != nil {
+			return nil, fmt.Errorf("genesis balance %s: %w", b.Address, err)
+		}
+		for _, c := range b.Coins {
+			if c.Denom != g.AppState.EVM.Params.Denom {
+				continue
+			}
+			v, ok := new(big.Int).SetString(c.Amount, 10)
+			if !ok {
+				return nil, fmt.Errorf("genesis balance %s: bad amount %q", b.Address, c.Amount)
+			}
+			out[common.BytesToAddress(raw)] = v
+		}
+	}
+	return out, nil
+}
+
 func (a *SysEthAPI) GetBlockByNumber(ctx context.Context, n rpctypes.BlockNumber, fullTx bool) (map[string]interface{}, error) {
+	if g := recoveryGap(); g.is(n) {
+		return a.gapBlock(ctx, g)
+	}
 	blk, err := retryLatest(n < 0, func() (map[string]interface{}, error) { return a.b.GetBlockByNumber(ctx, n, fullTx) })
 	if err != nil {
 		return nil, err
@@ -250,6 +396,9 @@ func (a *SysEthAPI) GetBlockByNumber(ctx context.Context, n rpctypes.BlockNumber
 }
 
 func (a *SysEthAPI) GetBlockByHash(ctx context.Context, hash common.Hash, fullTx bool) (map[string]interface{}, error) {
+	if g := recoveryGap(); g.isHash(hash) {
+		return a.gapBlock(ctx, g)
+	}
 	blk, err := a.b.GetBlockByHash(ctx, hash, fullTx)
 	if err != nil {
 		return nil, err
@@ -258,6 +407,9 @@ func (a *SysEthAPI) GetBlockByHash(ctx context.Context, hash common.Hash, fullTx
 }
 
 func (a *SysEthAPI) GetBlockReceipts(ctx context.Context, bnh rpctypes.BlockNumberOrHash) ([]map[string]interface{}, error) {
+	if recoveryGap().at(bnh) {
+		return []map[string]interface{}{}, nil
+	}
 	tag := bnh.BlockNumber != nil && *bnh.BlockNumber < 0
 	rs, err := retryLatest(tag, func() ([]map[string]interface{}, error) { return a.b.GetBlockReceipts(ctx, bnh) })
 	if err != nil {
@@ -319,7 +471,12 @@ func (a *SysEthAPI) count(ctx context.Context, evm *hexutil.Uint, height int64) 
 	return &n
 }
 
+var zero hexutil.Uint
+
 func (a *SysEthAPI) GetBlockTransactionCountByNumber(ctx context.Context, n rpctypes.BlockNumber) *hexutil.Uint {
+	if recoveryGap().is(n) {
+		return &zero
+	}
 	blk, err := a.b.CometBlockByNumber(ctx, n)
 	if err != nil || blk == nil || blk.Block == nil {
 		return nil
@@ -328,6 +485,9 @@ func (a *SysEthAPI) GetBlockTransactionCountByNumber(ctx context.Context, n rpct
 }
 
 func (a *SysEthAPI) GetBlockTransactionCountByHash(ctx context.Context, h common.Hash) *hexutil.Uint {
+	if recoveryGap().isHash(h) {
+		return &zero
+	}
 	blk, err := a.b.CometBlockByHash(ctx, h)
 	if err != nil || blk == nil || blk.Block == nil {
 		return nil
@@ -522,6 +682,9 @@ func (a *SysDebugAPI) traceBlock(ctx context.Context, blk *cmtrpctypes.ResultBlo
 }
 
 func (a *SysDebugAPI) TraceBlockByNumber(ctx context.Context, n rpctypes.BlockNumber, c *rpctypes.TraceConfig) ([]map[string]interface{}, error) {
+	if recoveryGap().is(n) {
+		return []map[string]interface{}{}, nil
+	}
 	blk, err := a.b.CometBlockByNumber(ctx, n)
 	if err != nil || blk == nil || blk.Block == nil {
 		return nil, fmt.Errorf("block %d not found: %v", n, err)
@@ -530,6 +693,9 @@ func (a *SysDebugAPI) TraceBlockByNumber(ctx context.Context, n rpctypes.BlockNu
 }
 
 func (a *SysDebugAPI) TraceBlockByHash(ctx context.Context, h common.Hash, c *rpctypes.TraceConfig) ([]map[string]interface{}, error) {
+	if recoveryGap().isHash(h) {
+		return []map[string]interface{}{}, nil
+	}
 	blk, err := a.b.CometBlockByHash(ctx, h)
 	if err != nil || blk == nil || blk.Block == nil {
 		return nil, fmt.Errorf("block %s not found: %v", h, err)

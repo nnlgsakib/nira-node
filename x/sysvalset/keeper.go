@@ -14,6 +14,7 @@ import (
 	cmtcrypto "github.com/cometbft/cometbft/proto/tendermint/crypto"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/common/hexutil"
 
 	"cosmossdk.io/core/store"
 	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
@@ -45,9 +46,10 @@ type BankKeeper interface {
 }
 
 var (
-	keyParams = []byte{0x01}
-	keySet    = []byte{0x02} // current consensus set, []Member sorted by pubkey
-	keyStats  = []byte{0x03} // observability counters
+	keyParams    = []byte{0x01}
+	keySet       = []byte{0x02} // current consensus set, []Member sorted by pubkey
+	keyStats     = []byte{0x03} // observability counters
+	keyRecovered = []byte{0x05} // Recovered: the last halt recovery's link for JSON-RPC
 )
 
 // Stats are observability only (BRIDGE §3); they never influence consensus decisions.
@@ -121,6 +123,18 @@ func (k *Keeper) GetParams(ctx context.Context) Params {
 		return DefaultParams()
 	}
 	return p
+}
+
+// Recovered links the first block of a recovered chain to the halt block: CometBFT starts it with
+// an empty parent, JSON-RPC reports Parent instead (explorers need an unbroken hash chain).
+type Recovered struct {
+	FirstHeight int64         `json:"first_height"`
+	Parent      hexutil.Bytes `json:"parent"`
+}
+
+func (k *Keeper) GetRecovered(ctx context.Context) (r Recovered, ok bool) {
+	ok = k.get(ctx, keyRecovered, &r)
+	return r, ok
 }
 
 func (k *Keeper) GetSet(ctx context.Context) []Member {

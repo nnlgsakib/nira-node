@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/big"
+	"time"
 
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
@@ -108,6 +109,11 @@ func (k *Keeper) Recover(ctx sdk.Context, p Params, r Recovery) ([]Member, error
 	if k.chainID == nil {
 		return nil, fmt.Errorf("recovery: state hash not set")
 	}
+	// genesis_time is outside the signed app_state; the signed halt time fixes it
+	if !ctx.BlockTime().Equal(r.GenesisTime()) {
+		return nil, fmt.Errorf("recovery: genesis_time %s, must be the halt block time + 1s (%s)",
+			ctx.BlockTime().UTC().Format(time.RFC3339Nano), r.GenesisTime().Format(time.RFC3339Nano))
+	}
 	digest := RecoveryDigest(k.chainID, r.HaltHeight, k.recoveryHash)
 	seen := map[uint64]bool{}
 	for i, s := range r.Signatures {
@@ -161,6 +167,7 @@ func (k *Keeper) Recover(ctx sdk.Context, p Params, r Recovery) ([]Member, error
 	if _, err := k.systemCall(ctx, p, p.CommitteeContract, recoveryGas, check, "recover", uint64(r.HaltHeight)); err != nil {
 		return nil, err
 	}
+	k.set(ctx, keyRecovered, Recovered{FirstHeight: r.HaltHeight + 2, Parent: r.HaltBlockHash})
 	return set, nil
 }
 

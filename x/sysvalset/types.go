@@ -9,8 +9,10 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/common/hexutil"
 )
 
 const ModuleName = "sysvalset"
@@ -83,9 +85,17 @@ type GenesisState struct {
 // duty-key signatures (65 bytes, hex) over RecoveryDigest; InitGenesis requires more than 2/3
 // of the Active pool and redraws the committee from the signers (COMMITTEE.recover).
 type Recovery struct {
-	HaltHeight int64    `json:"halt_height"`
-	Signatures []string `json:"signatures"`
+	HaltHeight int64 `json:"halt_height"`
+	// Time and CometBFT hash of the committed block at HaltHeight, read from the node's block store.
+	// Signed with the rest of app_state: genesis_time must be HaltTime + 1 s (time never goes back),
+	// and JSON-RPC links the first recovered block to HaltBlockHash.
+	HaltTime      time.Time     `json:"halt_time"`
+	HaltBlockHash hexutil.Bytes `json:"halt_block_hash"`
+	Signatures    []string      `json:"signatures"`
 }
+
+// RecoveryGenesisTime is the genesis_time of a recovery genesis: one second after the halt block.
+func (r Recovery) GenesisTime() time.Time { return r.HaltTime.Add(time.Second).UTC() }
 
 func DefaultGenesis() *GenesisState {
 	return &GenesisState{Params: DefaultParams()}
@@ -94,6 +104,9 @@ func DefaultGenesis() *GenesisState {
 func (gs GenesisState) Validate() error {
 	if err := gs.Params.Validate(); err != nil {
 		return err
+	}
+	if r := gs.Recovery; r != nil && (r.HaltTime.IsZero() || len(r.HaltBlockHash) != 32) {
+		return fmt.Errorf("recovery: halt_time and a 32-byte halt_block_hash are required")
 	}
 	keys := make([][]byte, len(gs.Validators))
 	for i, v := range gs.Validators {

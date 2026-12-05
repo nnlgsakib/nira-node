@@ -37,6 +37,7 @@
 | Partitions: minority cut ⇒ majority continues, heals with identical hashes; 3/7 cut ⇒ halt, no fork, self-heals | localnet.md §Chaos run |
 | Halt recovery with > 2/3 pool signatures; ≤ 2/3 or tampered state refused | localnet.md §Gap-closing run |
 | Mid-epoch eviction; automatic recovery (lock, no quorum ⇒ wait, quorum ⇒ restart, late nodes join, unlock when the halted chain resumes) | localnet.md §Halt tolerance run |
+| Halt recovery with Blockscout attached: contiguous blocks (gap block at H+1), block time never goes back, no indexer errors | localnet.md §Halt recovery with an explorer attached |
 | Restart from export | localnet.md §Gap-closing run |
 | Inactivity jail + duty unjail | localnet.md §Gap-closing run |
 | Double-attest guard in the signer, remote signer authentication | `duty/signer_test.go` |
@@ -63,6 +64,6 @@
 
 ## Audit package
 
-Frozen commit; specs `docs/spec/*` (staking 0.5, committee 0.4, bridge 0.3, finality 0.5); invariants `docs/spec/invariants.md`;
+Frozen commit; specs `docs/spec/*` (staking 0.5, committee 0.4, bridge 0.3, finality 0.6); invariants `docs/spec/invariants.md`;
 threat model `docs-site/docs/how-it-works/security-model.md`; `docs/contracts-report.md` (tests, gas, static analysis,
 deviations); `docs/deployments/localnet.md` (on-chain runs); ADR-0001–0013.

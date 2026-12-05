@@ -84,10 +84,12 @@ Let H be the last committed height (`nirad status` on any node).
    ```
 2. **Prepare.** A coordinator (any operator) builds the recovery genesis:
    ```bash
-   nirad recovery prepare exported.json --halt-height H -o recovery.json
+   nirad recovery prepare exported.json --halt-height H -o recovery.json --home <home>
    ```
-   This adds a recovery record, sets `initial_height` to H+2 and empties the genesis validators.
-   H+1 is skipped because validators may already have voted on it before the halt.
+   Run it on the stopped node: it reads the time and hash of block H from the node's block store.
+   It adds a recovery record, sets `initial_height` to H+2, sets `genesis_time` to one second after
+   block H (InitChain refuses any other time) and empties the genesis validators. H+1 is skipped
+   because validators may already have voted on it before the halt.
 3. **Compare.** Every operator runs `prepare` on their own export and compares the printed
    `state_hash` with the coordinator's file (`nirad recovery hash recovery.json`). Sign only if
    they match.

@@ -134,6 +134,40 @@ Found and fixed during the run:
 ERC-20 load (`--erc20`, mainnet profile, during the soak below): 24,000/24,000 transfers applied at 80/s
 on top of 100 native tx/s, 179 tx/s mixed, inclusion p50 3.1 s / p95 6.3 s (2 s blocks).
 
+## Halt recovery with an explorer attached (2026-12-05)
+
+`localnet.py --nodes 11 --genesis-validators 7 --docker --explorer` (Blockscout v9.0.2 on node0),
+nodes 7–10 registered, `recovery-halt-timeout = "60s"`, 3 of 7 seated validators stopped at once.
+
+First run (before the fix), halt at 373, automatic recovery into 375:
+- block 375 carried the chain's launch time (01:59:38, 8 minutes before block 373): the recovery
+  genesis kept the original `genesis_time`, so `block.timestamp` went back;
+- its parentHash was 0 and 374 did not exist: Blockscout's realtime fetcher failed on 375
+  (`one_consensus_child_per_parent`), 375 stayed unindexed, and the catch-up fetcher retried 374 (and
+  block 0) in a loop with no backoff, about 90 requests/s until the host ran out of sockets
+  (`eaddrnotavail`).
+
+Fixes: the recovery record carries the halt block's time and hash, `genesis_time` = halt time + 1 s
+(checked at InitChain); JSON-RPC serves an empty gap block at H+1 linking H to H+2, with
+`eth_getBalance` there read from the recovery genesis; Blockscout gets `FIRST_BLOCK=1`.
+
+Third run (fixed), halt at 127, recovered about 90 s later:
+
+| Block | RPC = Blockscout hash | Parent | Time |
+|---|---|---|---|
+| 126 | 0x5194… | 0x5ade… | 02:39:25 |
+| 127 (H) | 0x425a… | 0x5194… | 02:39:26 |
+| 128 (gap) | 0x28e4… | 0x425a… | 02:39:27 |
+| 129 (first recovered) | 0xebfa… | 0x28e4… | 02:39:27 |
+| 130 | 0x0f64… | 0xebfa… | 02:41:36 |
+
+Blockscout: blocks 1–196 contiguous, 0 missing ranges, 0 non-consensus blocks, 0 errors or warnings
+in its log, the pages for 127/128/129 served. STAKING balance at 128 (genesis) = at 129. Supply
+exactly 510M. A manual `recovery prepare` on stopped node1 produced the same state hash
+(0x0fb4…254d) and `genesis_time` as node0's automatic recovery. (The second run, before the
+balance fix, logged a balance fetch at the gap block failing 40 times a minute; it stopped after the
+fix.)
+
 ## Mainnet-profile soak (2026-12-04 22:03 – 2026-12-05 01:07)
 
 Docker Desktop (one Windows host), mainnet profile (committee 100, epoch 1,800, checkpoint interval 300), 9 nodes,

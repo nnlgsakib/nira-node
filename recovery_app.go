@@ -41,7 +41,7 @@ const (
 	relayBlocks = 43_200
 	// after the quorum, the node gossips all votes once more and waits this long before restarting
 	quorumLinger = 5 * time.Second
-	watchEvery  = 10 * time.Second
+	watchEvery   = 10 * time.Second
 )
 
 // errNotVoting: no recovery in progress here (yet); the mempool may offer the vote again later.
@@ -83,7 +83,7 @@ func RecoveryPreStart(cmd *cobra.Command) error {
 		chainID := new(big.Int).SetUint64(cast.ToUint64(v.Get("evm.evm-chain-id")))
 		signer = func() (duty.Signer, error) { return duty.NewSigner(home, addr, id, chainID) }
 	}
-	return sysvalset.RecoveryPreStart(home, cfg.PrivValidatorStateFile(), cfg.DBDir(), cfg.GenesisFile(), signer, sc.Logger.With("module", "nira-recovery"))
+	return sysvalset.RecoveryPreStart(home, cfg.PrivValidatorStateFile(), cfg.DBDir(), cfg.DBBackend, cfg.GenesisFile(), signer, sc.Logger.With("module", "nira-recovery"))
 }
 
 func (app *NiraApp) setupRecovery(home string, opts servertypes.AppOptions) {

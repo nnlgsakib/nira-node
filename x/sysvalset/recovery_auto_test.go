@@ -1,10 +1,13 @@
 package sysvalset
 
 import (
+	"bytes"
+	"encoding/json"
 	"math"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"cosmossdk.io/log/v2"
 	cmtjson "github.com/cometbft/cometbft/libs/json"
@@ -99,7 +102,7 @@ func TestRecoveryApply(t *testing.T) {
 	if err := r.Save(home); err != nil {
 		t.Fatal(err)
 	}
-	if err := RecoveryPreStart(home, pv, data, gen, nil, log.NewNopLogger()); err != nil {
+	if err := RecoveryPreStart(home, pv, data, "goleveldb", gen, nil, log.NewNopLogger()); err != nil {
 		t.Fatal(err)
 	}
 	if s := readLSS(t, pv); s.Height != 377 {
@@ -119,5 +122,45 @@ func TestRecoveryApply(t *testing.T) {
 	}
 	if r, _ := LoadAutoRecovery(home); r != nil {
 		t.Fatal("recovery must be finished")
+	}
+}
+
+// The recovery genesis starts one second after the halt block (never earlier: block.timestamp
+// must not go back), and the halt time and hash are part of the signed state.
+func TestPrepareRecoveryGenesisTime(t *testing.T) {
+	dir := t.TempDir()
+	in, out := filepath.Join(dir, "export.json"), filepath.Join(dir, "recovery.json")
+	app, _ := json.Marshal(map[string]any{ModuleName: GenesisState{Params: DefaultParams()}})
+	g, _ := json.Marshal(map[string]any{"genesis_time": "2020-01-01T00:00:00Z", "initial_height": "101", "app_state": json.RawMessage(app),
+		"consensus": map[string]any{"validators": []any{}}})
+	if err := os.WriteFile(in, g, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	halt := time.Date(2026, 12, 5, 2, 7, 6, 123, time.UTC)
+	hash := bytes.Repeat([]byte{0xab}, 32)
+	if err := PrepareRecovery(in, out, 100, halt, nil); err == nil {
+		t.Fatal("accepted a recovery without the halt block hash")
+	}
+	if err := PrepareRecovery(in, out, 100, halt, hash); err != nil {
+		t.Fatal(err)
+	}
+	gen, gs, err := readGenesis(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gt time.Time
+	if err := json.Unmarshal(gen["genesis_time"], &gt); err != nil || !gt.Equal(halt.Add(time.Second)) {
+		t.Fatalf("genesis_time %v (%v), want halt + 1s", gt, err)
+	}
+	if !gs.Recovery.HaltTime.Equal(halt) || !bytes.Equal(gs.Recovery.HaltBlockHash, hash) {
+		t.Fatalf("record %+v", gs.Recovery)
+	}
+	h1, _ := RecoveryStateHashOf(out)
+	gs.Recovery.HaltTime = halt.Add(time.Hour) // a different halt time is a different signed state
+	if err := writeGenesis(out, gen, gs); err != nil {
+		t.Fatal(err)
+	}
+	if h2, _ := RecoveryStateHashOf(out); h1 == h2 {
+		t.Fatal("halt time not covered by the state hash")
 	}
 }

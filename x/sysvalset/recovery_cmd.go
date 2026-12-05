@@ -7,10 +7,15 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"time"
 
+	dbm "github.com/cometbft/cometbft-db"
+	"github.com/cometbft/cometbft/store"
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/spf13/cobra"
+
+	sdkserver "github.com/cosmos/cosmos-sdk/server"
 
 	evmconfig "nira/config"
 	"nira/duty"
@@ -36,11 +41,16 @@ func RecoveryCmd() *cobra.Command {
 		Use:   "prepare <exported-genesis.json>",
 		Short: "Turn `nirad export` output into a recovery genesis (initial height H+2, no signatures yet)",
 		Args:  cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			if out == "" {
 				out = args[0]
 			}
-			if err := PrepareRecovery(args[0], out, height); err != nil {
+			cfg := sdkserver.GetServerContextFromCmd(cmd).Config // this (stopped) node's block store
+			t, hash, err := HaltBlock(cfg.DBDir(), cfg.DBBackend, height)
+			if err != nil {
+				return err
+			}
+			if err := PrepareRecovery(args[0], out, height, t, hash); err != nil {
 				return err
 			}
 			return printHash(out)
@@ -107,7 +117,7 @@ recovery can still reach its quorum risks two chains.`,
 
 // PrepareRecovery turns `nirad export` output (state at the last committed height H) into a
 // recovery genesis without signatures: initial height H+2, no genesis validators.
-func PrepareRecovery(in, out string, height int64) error {
+func PrepareRecovery(in, out string, height int64, haltTime time.Time, haltHash []byte) error {
 	if height < 1 {
 		return fmt.Errorf("--halt-height: last committed height required")
 	}
@@ -115,7 +125,12 @@ func PrepareRecovery(in, out string, height int64) error {
 	if err != nil {
 		return err
 	}
-	gs.Recovery = &Recovery{HaltHeight: height, Signatures: []string{}}
+	gs.Recovery = &Recovery{HaltHeight: height, HaltTime: haltTime.UTC(), HaltBlockHash: haltHash, Signatures: []string{}}
+	if err := gs.Validate(); err != nil {
+		return err
+	}
+	// the halted chain's genesis_time would make the first block older than the halt: time must not go back
+	g["genesis_time"] = mustJSON(gs.Recovery.GenesisTime().Format(time.RFC3339Nano))
 	// H+1 was never committed but may hold votes from the halted rounds: skip it, so no
 	// validator can double-sign at a height it already voted on.
 	g["initial_height"] = mustJSON(strconv.FormatInt(height+2, 10))
@@ -123,6 +138,21 @@ func PrepareRecovery(in, out string, height int64) error {
 		return err
 	}
 	return writeGenesis(out, g, gs)
+}
+
+// HaltBlock reads the time and hash of committed block h from a stopped node's CometBFT block
+// store (dataDir, db_backend). Every honest node holds the same block h.
+func HaltBlock(dataDir, backend string, h int64) (time.Time, []byte, error) {
+	db, err := dbm.NewDB("blockstore", dbm.BackendType(backend), dataDir)
+	if err != nil {
+		return time.Time{}, nil, fmt.Errorf("block store: %w", err)
+	}
+	defer db.Close()
+	m := store.NewBlockStore(db).LoadBlockMeta(h)
+	if m == nil {
+		return time.Time{}, nil, fmt.Errorf("block %d is not in this node's block store (run prepare on a node that has it)", h)
+	}
+	return m.Header.Time, m.BlockID.Hash, nil
 }
 
 // AddRecoverySignatures adds signatures over the file's recovery digest (duplicates ignored)

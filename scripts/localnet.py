@@ -113,6 +113,10 @@ for i, op in enumerate(ops):
     balances[op] = GAS_MONEY + (BOND if i >= K else 0)
 balances[admin] = SUPPLY - sum(balances.values())
 assert balances[admin] > 0 and sum(balances.values()) == SUPPLY
+chainspec = {"config": {"chainId": int(a.chain_id.split("_")[1].split("-")[0])}, "alloc": {
+    acc["address"]: {"code": "0x" + acc["code"], "balance": hex(balances.get(acc["address"], 0))} for acc in app["evm"]["accounts"]}}
+for addr, bal in balances.items():
+    chainspec["alloc"].setdefault(addr, {"balance": hex(bal)})
 accounts = list(dict.fromkeys([admin, *ops, *SYS.values()]))
 app["auth"]["accounts"] = [
     {"@type": "/cosmos.auth.v1beta1.BaseAccount", "address": bech(x), "pub_key": None, "account_number": str(i), "sequence": "0"}
@@ -174,8 +178,9 @@ def blockscout(a):
     command: postgres -c max_connections=200
   blockscout:
     image: ghcr.io/blockscout/blockscout:latest
-    depends_on: [blockscout-db, node0]
+    depends_on: [blockscout-db, node0, sc-verifier]
     restart: unless-stopped
+    volumes: ["./chainspec.json:/app/chainspec.json:ro"]
     command: sh -c 'bin/blockscout eval "Elixir.Explorer.ReleaseTasks.create_and_migrate()" && bin/blockscout start'
     environment:
       DATABASE_URL: postgresql://blockscout:blockscout@blockscout-db:5432/blockscout
@@ -184,6 +189,7 @@ def blockscout(a):
       ETHEREUM_JSONRPC_TRACE_URL: http://node0:8545
       ETHEREUM_JSONRPC_WS_URL: ws://node0:8546
       CHAIN_TYPE: default
+      FIRST_BLOCK: "1"  # CometBFT has no block 0
       CHAIN_ID: "{evm_id}"
       COIN: NIRA
       COIN_NAME: NIRA
@@ -192,20 +198,32 @@ def blockscout(a):
       ECTO_USE_SSL: "false"
       DISABLE_MARKET: "true"
       ACCOUNT_ENABLED: "false"
-      MICROSERVICE_SC_VERIFIER_ENABLED: "false"
+      MICROSERVICE_SC_VERIFIER_ENABLED: "true"
+      MICROSERVICE_SC_VERIFIER_URL: http://sc-verifier:8050/
+      MICROSERVICE_SC_VERIFIER_TYPE: sc_verifier
+      CHAIN_SPEC_PATH: /app/chainspec.json
       MICROSERVICE_VISUALIZE_SOL2UML_ENABLED: "false"
       MICROSERVICE_SIG_PROVIDER_ENABLED: "false"
-    ports: ["4000:4000"]
+    ports: ["4000:4000", "3000:3000"]  # 3000: the frontend, which shares this network namespace
+  sc-verifier:
+    image: ghcr.io/blockscout/smart-contract-verifier:latest
+    environment:
+      SMART_CONTRACT_VERIFIER__SERVER__HTTP__ADDR: 0.0.0.0:8050
+      SMART_CONTRACT_VERIFIER__COMPILERS__EXECUTION__TYPE: native  # localnet only; a public explorer must use docker (sandboxed)
   blockscout-frontend:
     image: ghcr.io/blockscout/frontend:latest
     depends_on: [blockscout]
+    network_mode: service:blockscout  # localhost:4000 is the API for the browser and the server side alike
     environment:
-      NEXT_PUBLIC_API_HOST: localhost
+      NEXT_PUBLIC_API_HOST: 127.0.0.1  # IPv4: the backend does not listen on ::1
       NEXT_PUBLIC_API_PORT: "4000"
       NEXT_PUBLIC_API_PROTOCOL: http
       NEXT_PUBLIC_API_WEBSOCKET_PROTOCOL: ws
       NEXT_PUBLIC_APP_HOST: localhost
       NEXT_PUBLIC_APP_PORT: "3000"
+      NEXT_PUBLIC_APP_PROTOCOL: http  # default is https
+      NEXT_PUBLIC_AD_BANNER_PROVIDER: none
+      NEXT_PUBLIC_AD_TEXT_PROVIDER: none
       NEXT_PUBLIC_NETWORK_NAME: Nira localnet
       NEXT_PUBLIC_NETWORK_SHORT_NAME: Nira
       NEXT_PUBLIC_NETWORK_ID: "{evm_id}"
@@ -214,9 +232,11 @@ def blockscout(a):
       NEXT_PUBLIC_NETWORK_CURRENCY_SYMBOL: NIRA
       NEXT_PUBLIC_NETWORK_CURRENCY_DECIMALS: "18"
       NEXT_PUBLIC_IS_TESTNET: "true"
-    ports: ["3000:3000"]
 """
 
+
+if a.docker and a.explorer:
+    json.dump(chainspec, open(os.path.join(a.out, "chainspec.json"), "w", encoding="utf-8", newline="\n"), indent=1)
 
 if a.docker:
     svc = []

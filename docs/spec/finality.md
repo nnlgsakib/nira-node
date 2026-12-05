@@ -1,7 +1,7 @@
 # Checkpoint finality spec
 
 - Spec ID: FIN
-- Version: 0.5 — 2026-12-05
+- Version: 0.6 — 2026-12-05
 - Status: specified
 - Mechanism skill: protocol-consensus
 - Requirements covered: R-N7, R-N8
@@ -73,7 +73,7 @@ The node's duty runner signs `Attest` for each open checkpoint and submits it as
 
 ### Halt recovery (off-chain, ADR-0006 amended)
 If no block is committed for `P-FIN-halt_timeout` (wall-clock, operator procedure, not consensus). Tool: `nirad recovery` (`x/sysvalset/recovery*.go`), contract side `COMMITTEE.recover`.
-1. Operators stop their nodes and `nirad export` the state at the last committed height H. `nirad recovery prepare --halt-height H` adds the record `sysvalset.recovery{halt_height: H, signatures: []}`, sets `initial_height = H+2` and empties the CometBFT genesis validators. H+1 is skipped: it was never committed but validators may have voted on it in the halted rounds, and their CometBFT sign state is reset by the restart.
+1. Operators stop their nodes and `nirad export` the state at the last committed height H. `nirad recovery prepare --halt-height H` adds the record `sysvalset.recovery{halt_height: H, halt_time, halt_block_hash, signatures: []}` (time and CometBFT hash of block H, read from the node's own block store: every honest node holds the same block), sets `initial_height = H+2`, sets `genesis_time = halt_time + 1 s` and empties the CometBFT genesis validators. `genesis_time` is outside the signed app_state, so InitChain refuses to start unless it equals the signed `halt_time + 1 s`: the first block of the recovered chain is never older than the halt (a kept original `genesis_time` would move `block.timestamp` back to the chain's launch), and no coordinator can choose it. H+1 is skipped: it was never committed but validators may have voted on it in the halted rounds, and their CometBFT sign state is reset by the restart.
 2. Each operator compares `nirad recovery hash` with their own `prepare` output and signs with the duty key (`nirad recovery sign`): `digest = keccak256("nira-recovery-v1" ‖ chainId(32) ‖ H(8) ‖ stateHash)`, `stateHash = sha256(canonical JSON of app_state with the signature list emptied)`. A signature over a different state recovers to an unknown address and does not count.
 3. Signatures are added to the file (`nirad recovery add-signatures`). At InitChain every node recovers the signers, keeps distinct Active validators, and requires `3·signers > 2·activeCount` **and** more than 1/3 of the committee at H among them (`RecoveryQuorum`); otherwise the node refuses to start. The second condition makes the restart safe: the halted chain needs more than 2/3 of that committee for its next block, and signers have locked their consensus key (automatic) or stopped their node (manual), so it cannot continue unless validators sign both, which needs the BFT assumption to fail.
 4. `COMMITTEE.recover(H)` seats a committee drawn from the **whole Active pool** (COMM spec, Recover): partial Fisher–Yates over the Active ids with `seed = keccak256(mix[currentEpoch] ‖ "RECOVERY" ‖ chainId ‖ H)`, `min(active, P-COMM-size)` seats. The signatures authorize the restart but do not shape the new state, so any valid signature set gives the same chain. Old members not drawn are unseated with **no jail and no slash** (non-signing during a halt is not provable); if they stay offline the inactivity rule (STAKE) jails them later. No team key is involved.
@@ -85,6 +85,8 @@ Automatic recovery (`x/sysvalset/recovery_auto.go`, `recovery_app.go`; app.toml 
 - at `RecoveryQuorum` it writes the signatures into the genesis, gossips all votes once more, restarts, moves `data` to `data.halt-H`, installs the genesis (old one kept), restores the real sign state and starts at H+2; it relays the quorum votes for 43,200 blocks so validators that were offline reach the quorum themselves and follow;
 - a block above H on the halted chain at any point ⇒ the node unlocks, drops its recovery files and restarts normally (`nirad recovery unlock` does the same by hand).
 Verified on the localnet (2026-12-05): 11 validators, 4 stopped ⇒ halt; 7 votes (not a quorum) ⇒ locked, waiting; a returning node made 8 ⇒ every node restarted into the same chain at H+2, supply exact; the 3 nodes that were down for the whole vote joined later from relayed votes with the same app hash. An isolated node locked at its own H and unlocked when the network reappeared.
+
+Block H+1 does not exist. JSON-RPC (`nirasys`) serves it as an empty gap block whose parent is `halt_block_hash`, and reports the gap block as the parent of H+2 (CometBFT starts H+2 with an empty parent), so explorers and clients see contiguous numbers and an unbroken hash chain. `eth_getBalance` at H+1 reads the recovery genesis; other state calls at H+1 fail (docs-site `api/nira-rpc.md`).
 
 Restart from export without a recovery record keeps the exported validator set (no `initGenesis`): used for planned restarts and halt-height upgrades.
 
@@ -171,6 +173,7 @@ Signature aggregation (BLS) can replace per-validator Attest later without chang
 ## Changelog
 - 0.1 — initial
 - 0.2 — 2026-12-04 implementation: checkpoint stores its attester budget; attestations tracked in per-checkpoint bitmaps; malformed signatures revert ErrBadSig (deviation 9). Code: SystemFinality.sol
+- 0.6 — 2026-12-05 recovery record holds the halt block time and hash; genesis_time = halt time + 1 s, checked at InitChain; JSON-RPC gap block at H+1. Found with an explorer attached: the first recovered block carried the chain's launch time, and its zero parentHash plus the missing H+1 made Blockscout reject H+2 and retry H+1 in a loop.
 - 0.5 — 2026-12-05 automatic halt recovery (node-side, consensus-key lock), quorum also needs more than 1/3 of the committee at H, recovered committee drawn from the whole Active pool (any valid signature set gives the same chain).
 - 0.4 — 2026-12-04 halt recovery built: committee drawn from the signers, initial height H+2, keccak digest over the state hash, no jail for unseated members; restart from export keeps the set. Duty signer guard refuses a second hash per checkpoint height.
 - 0.3 — 2026-12-04 ADR-0013: attestations signed by the duty key, delivered as zero-fee duty txs; accepted attestation ⇒ STAKE.MarkReady; double-attest attribution via dutyOf(signer, height).

@@ -86,21 +86,21 @@ func (r *AutoRecovery) Save(home string) error {
 // RecoveryPreStart runs the restart-time steps of the current phase. pvState is CometBFT's
 // priv_validator_state_file, dataDir its db_dir, genFile its genesis_file; signer may be nil
 // (no duty key: the node follows the recovery without voting).
-func RecoveryPreStart(home, pvState, dataDir, genFile string, signer func() (duty.Signer, error), logger log.Logger) error {
+func RecoveryPreStart(home, pvState, dataDir, dbBackend, genFile string, signer func() (duty.Signer, error), logger log.Logger) error {
 	r, err := LoadAutoRecovery(home)
 	if err != nil || r == nil {
 		return err
 	}
 	switch r.Phase {
 	case PhaseExport:
-		return recoveryExport(home, pvState, r, signer, logger)
+		return recoveryExport(home, pvState, dataDir, dbBackend, r, signer, logger)
 	case PhaseApply:
 		return recoveryApply(home, pvState, dataDir, genFile, r, logger)
 	}
 	return nil
 }
 
-func recoveryExport(home, pvState string, r *AutoRecovery, signer func() (duty.Signer, error), logger log.Logger) error {
+func recoveryExport(home, pvState, dataDir, dbBackend string, r *AutoRecovery, signer func() (duty.Signer, error), logger log.Logger) error {
 	logger.Warn("halt recovery: exporting the state of the halted chain", "halt_height", r.HaltHeight)
 	exe, err := os.Executable()
 	if err != nil {
@@ -127,7 +127,11 @@ func recoveryExport(home, pvState string, r *AutoRecovery, signer func() (duty.S
 		logger.Error("halt recovery: state is not at the halt height; abandoned", "halt_height", r.HaltHeight, "export_initial_height", h)
 		return os.RemoveAll(RecoveryDir(home))
 	}
-	if err := PrepareRecovery(exp, gen, r.HaltHeight); err != nil {
+	t, hash, err := HaltBlock(dataDir, dbBackend, r.HaltHeight)
+	if err != nil {
+		return err
+	}
+	if err := PrepareRecovery(exp, gen, r.HaltHeight, t, hash); err != nil {
 		return err
 	}
 	if r.StateHash, err = RecoveryStateHashOf(gen); err != nil {
