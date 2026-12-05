@@ -16,6 +16,9 @@ export RPC=https://<rpc>
 
 ## Claim rewards
 
+In the explorer: **Consensus → My validator**, connect the operator wallet, **Claim rewards**. The same
+page changes the duty address, unjails, exits and withdraws. From the command line:
+
 ```bash
 cast send $RESERVE 'claim(uint64)' <id> --ledger --rpc-url $RPC
 ```

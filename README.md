@@ -8,6 +8,8 @@ Staking, committee selection, randomness, checkpoint finality and rewards run as
 - Checkpoint finality by more than 2/3 of all active validators
 - Fixed supply of 510,000,000 NIRA
 
+One-page summary: [OVERVIEW.md](OVERVIEW.md). Explorer: [nira-explorer](https://github.com/nnlgsakib/nira-explorer).
+
 | Network | Chain ID | EVM chain ID |
 |---|---|---|
 | Mainnet | `nira_9988990-1` | 9988990 |

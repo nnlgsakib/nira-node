@@ -45,6 +45,9 @@ possession is an ed25519 signature by the node's consensus key over
 
 ## 3. Send it from the operator wallet
 
+In the explorer: **Consensus → Become a validator**, connect the operator wallet, paste the JSON
+and send. The page checks the operator, bond and chain before the wallet opens.
+
 With Foundry and a hardware wallet:
 
 ```bash

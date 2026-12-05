@@ -45,6 +45,8 @@ ap.add_argument("--docker", action="store_true")
 ap.add_argument("--image", default="nirachain/nirad:dev")
 ap.add_argument("--explorer", action="store_true",
                 help="docker: Blockscout (API :4000, UI :3000) on node0, which keeps all history and serves debug_trace* to it")
+ap.add_argument("--explorer-images", default="nira-blockscout:dev,nira-blockscout-frontend:dev",
+                help="backend,frontend images; the Nira fork (scripts/blockscout.sh) adds the Validators and Consensus pages")
 a = ap.parse_args()
 a.bin = os.path.abspath(a.bin) if os.path.exists(a.bin) else a.bin  # relative paths: Windows CreateProcess
 P = PROFILES[a.profile]
@@ -171,13 +173,14 @@ for i in range(K, a.nodes):
 def blockscout(a):
     """Blockscout backend + frontend + Postgres against node0 (docs-site: Explorer)."""
     evm_id = a.chain_id.split("_")[1].split("-")[0]
+    backend, frontend = a.explorer_images.split(",")
     return f"""  blockscout-db:
     image: postgres:17
     environment: {{POSTGRES_USER: blockscout, POSTGRES_PASSWORD: blockscout, POSTGRES_DB: blockscout}}
     volumes: ["blockscout-db:/var/lib/postgresql/data"]
     command: postgres -c max_connections=200
   blockscout:
-    image: ghcr.io/blockscout/blockscout:latest
+    image: {backend}
     depends_on: [blockscout-db, node0, sc-verifier]
     restart: unless-stopped
     volumes: ["./chainspec.json:/app/chainspec.json:ro"]
@@ -190,6 +193,7 @@ def blockscout(a):
       ETHEREUM_JSONRPC_WS_URL: ws://node0:8546
       CHAIN_TYPE: default
       FIRST_BLOCK: "1"  # CometBFT has no block 0
+      INDEXER_DISABLE_EMPTY_BLOCKS_SANITIZER: "true"  # re-fetches old blocks; crashes on those a recovered node no longer serves
       CHAIN_ID: "{evm_id}"
       COIN: NIRA
       COIN_NAME: NIRA
@@ -204,6 +208,7 @@ def blockscout(a):
       CHAIN_SPEC_PATH: /app/chainspec.json
       MICROSERVICE_VISUALIZE_SOL2UML_ENABLED: "false"
       MICROSERVICE_SIG_PROVIDER_ENABLED: "false"
+      NIRA_REST_URL: http://node0:1317/nira/v1  # Nira fork: served as /api/v2/nira/*
     ports: ["4000:4000", "3000:3000"]  # 3000: the frontend, which shares this network namespace
   sc-verifier:
     image: ghcr.io/blockscout/smart-contract-verifier:latest
@@ -211,7 +216,7 @@ def blockscout(a):
       SMART_CONTRACT_VERIFIER__SERVER__HTTP__ADDR: 0.0.0.0:8050
       SMART_CONTRACT_VERIFIER__COMPILERS__EXECUTION__TYPE: native  # localnet only; a public explorer must use docker (sandboxed)
   blockscout-frontend:
-    image: ghcr.io/blockscout/frontend:latest
+    image: {frontend}
     depends_on: [blockscout]
     network_mode: service:blockscout  # localhost:4000 is the API for the browser and the server side alike
     environment:
@@ -232,7 +237,11 @@ def blockscout(a):
       NEXT_PUBLIC_NETWORK_CURRENCY_SYMBOL: NIRA
       NEXT_PUBLIC_NETWORK_CURRENCY_DECIMALS: "18"
       NEXT_PUBLIC_IS_TESTNET: "true"
-"""
+""" + ("      NEXT_PUBLIC_VALIDATORS_CHAIN_TYPE: nira\n      NEXT_PUBLIC_COLOR_THEME_DEFAULT: dark\n"
+       "      NEXT_PUBLIC_FONT_FAMILY_HEADING: '" + NIRA_HEADING_FONT + "'\n" if "nira" in frontend else "")  # upstream images reject the chain type
+
+# the Nira wallet's typeface, for headings and figures
+NIRA_HEADING_FONT = '{"name":"Manrope","url":"https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap"}'
 
 
 if a.docker and a.explorer:

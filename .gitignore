@@ -30,3 +30,5 @@ __pycache__/
 # Foundry output: only the system contracts are needed (scripts/localnet.py predeploys them)
 /contracts/out*/*
 !/contracts/out*/System*.sol/
+nira-explorer/
+blockscout/
