@@ -1,0 +1,21 @@
+name: ci
+on:
+  push: {branches: [main]}
+  pull_request:
+  workflow_call:   # the release runs it first
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: {go-version-file: go.mod}
+      - run: go vet ./...
+      - run: go test ./...
+  contracts:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: contracts}}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: foundry-rs/foundry-toolchain@v1
+      - run: forge test

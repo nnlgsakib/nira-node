@@ -6,8 +6,13 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
+ARG VERSION=dev
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=1 go build -trimpath -ldflags "-s -w" -o /out/nirad ./cmd/nirad
+    CGO_ENABLED=1 go build -trimpath -ldflags "-s -w -X github.com/cosmos/cosmos-sdk/version.Name=nira -X github.com/cosmos/cosmos-sdk/version.AppName=nirad -X github.com/cosmos/cosmos-sdk/version.Version=$VERSION" -o /out/nirad ./cmd/nirad
+
+# just the binary (release asset): docker build --target bin -o dist .
+FROM scratch AS bin
+COPY --from=build /out/nirad /
 
 FROM debian:bookworm-slim
 # /nira/home is owned by nira, so a fresh named volume mounted there inherits that owner.
