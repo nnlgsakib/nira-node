@@ -1,0 +1,4 @@
+apiVersion: v2
+name: nira
+description: Nira Chain nodes (validators and full nodes), one StatefulSet per node
+version: 0.1.0

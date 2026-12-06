@@ -79,8 +79,8 @@ original still runs (the copy does not know what the original signed). `nirad st
 node before that can happen:
 
 - **Presence.** Every validator node gossips a small message signed with its consensus key every
-  3 s, with a random ID made at start. A node that sees its own key with another ID stops, and
-  keeps announcing while it stops so the other copy stops too.
+  3 s, with a random ID made at start. A node that sees its own key with another ID stops
+  signing at once, keeps announcing for 20 s so the other copy stops too, then exits.
 - **Pause.** After a start the node signs no vote or proposal for 20 s from the moment it has
   caught up, so two copies started together find each other before either signs.
 - **Signatures.** A recent block carrying this key's signature at a height the node did not

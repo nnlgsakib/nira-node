@@ -230,7 +230,15 @@ func (p *presenceNode) trip(why string) {
 		p.mu.Lock()
 		p.sent = time.Time{} // announce at once: the other copy must stop too, not take over
 		p.mu.Unlock()
-		stopNode(p.log, why, p.stop)
+		if p.stop != nil {
+			stopNode(p.log, why, p.stop)
+			return
+		}
+		// Not signing from now on, but announcing for presenceWait before exiting: a message
+		// sent in the second the other copy started does not count there, and the other copy may
+		// still be catching up. It hears a later one before its own pause ends and stops too.
+		p.log.Error("DOPPELGANGER: another machine runs this consensus key; signing stopped, exiting after announcing it", "reason", why, "in", presenceWait)
+		time.AfterFunc(presenceWait, func() { stopNode(p.log, why, nil) })
 	}
 }
 

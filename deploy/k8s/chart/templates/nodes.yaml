@@ -1,0 +1,72 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: nira-run}
+data:
+  run.sh: {{ .Files.Get "files/run.sh" | quote }}
+{{- range .Values.nodes }}
+{{- $hostPorts := toStrings (.hostPorts | default list) }}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: {{ .name }}, labels: {app: nira, node: {{ .name }}}}
+spec:
+  selector: {app: nira, node: {{ .name }}}
+  publishNotReadyAddresses: true  # peers must reach a node that is still syncing
+  ports:
+    - {name: p2p, port: 26656}
+    - {name: rpc, port: 26657}
+    - {name: rest, port: 1317}
+    - {name: evm, port: 8545}
+    - {name: evm-ws, port: 8546}
+    - {name: metrics, port: 26660}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: {{ .name }}, labels: {app: nira, node: {{ .name }}}}
+spec:
+  replicas: 1  # never more: two pods with one key double-sign
+  serviceName: {{ .name }}
+  selector: {matchLabels: {app: nira, node: {{ .name }}}}
+  template:
+    metadata:
+      labels: {app: nira, node: {{ .name }}}
+      annotations: {checksum/run: {{ $.Files.Get "files/run.sh" | sha256sum }}}
+    spec:
+      {{- with .host }}
+      nodeSelector: {kubernetes.io/hostname: {{ . }}}
+      {{- end }}
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets: {{ toJson . }}
+      {{- end }}
+      terminationGracePeriodSeconds: 60
+      securityContext: {fsGroup: 10001}
+      containers:
+        - name: nirad
+          image: {{ .image | default $.Values.image }}
+          command: [sh, /nira/run.sh]
+          args: {{ toJson (.args | default list) }}
+          ports:
+            {{- range $p := list 26656 26657 1317 8545 8546 26660 }}
+            - containerPort: {{ $p }}
+              {{- if has (toString $p) $hostPorts }}
+              hostPort: {{ $p }}
+              {{- end }}
+            {{- end }}
+          readinessProbe:  # no liveness probe: a restart must never be automatic
+            httpGet: {path: /status, port: 26657}
+            initialDelaySeconds: 15  # RPC starts a few seconds after nirad
+            periodSeconds: 10
+          resources: {{ toJson $.Values.resources }}
+          volumeMounts:
+            - {name: home, mountPath: /nira/home}
+            - {name: init, mountPath: /nira/init, readOnly: true}
+            - {name: run, mountPath: /nira/run.sh, subPath: run.sh}
+      volumes:
+        - {name: init, secret: {secretName: nira-{{ .name }}}}
+        - {name: run, configMap: {name: nira-run}}
+  volumeClaimTemplates:
+    - metadata: {name: home}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: {{ .storage | default $.Values.storage }}}}
+{{- end }}

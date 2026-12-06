@@ -1,0 +1,18 @@
+# Node image; the VPSes must be able to pull it (private registry: a docker-registry Secret
+# named in imagePullSecrets, e.g. [{name: ghcr}]).
+image: nirachain/nirad:dev
+imagePullSecrets: []
+storage: 50Gi
+resources:
+  requests: {cpu: 500m, memory: 1Gi}
+
+# One entry per node. The node's keys and config come from the Secret nira-<name> (load-keys.sh),
+# made from the <name> home of scripts/localnet.py --docker, whose peers are <name>:26656 (the
+# Services below). Fields:
+#   host:      Kubernetes node (VPS) to pin it to; its data stays on that VPS
+#   hostPorts: ports opened on that VPS's public IP (26656 p2p, 26657 rpc, 8545/8546 evm, 1317 rest)
+#   args:      extra `nirad start` flags, e.g. [--p2p.external-address, 203.0.113.7:26656]
+#   storage:   volume size, default above
+#   image:     this node's image (to upgrade one node at a time), default above
+nodes:
+  - name: node0
