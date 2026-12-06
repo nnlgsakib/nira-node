@@ -39,7 +39,7 @@ jobs:
           build-args: VERSION=${{ github.ref_name }}
           outputs: type=local,dest=dist
           cache-from: type=gha
-      - name: Generator image (nira-gen: genesis and homes of a new network)
+      - name: Generator image (nira-gen, makes a new network's genesis and homes)
         uses: docker/build-push-action@v7
         with:
           context: .
