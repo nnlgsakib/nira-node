@@ -1,0 +1,4 @@
+*
+!scripts/localnet.py
+!contracts/out
+!contracts/out-devnet

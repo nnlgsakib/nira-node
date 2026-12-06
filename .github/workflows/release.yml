@@ -39,6 +39,14 @@ jobs:
           build-args: VERSION=${{ github.ref_name }}
           outputs: type=local,dest=dist
           cache-from: type=gha
+      - name: Generator image (nira-gen: genesis and homes of a new network)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/k8s/gen.Dockerfile
+          push: true
+          build-args: NIRAD=ghcr.io/${{ github.repository_owner }}/nirad:${{ steps.meta.outputs.version }}
+          tags: ghcr.io/${{ github.repository_owner }}/nira-gen:${{ steps.meta.outputs.version }}
       - run: |
           cd dist && tar czf "nirad-$GITHUB_REF_NAME-linux-amd64.tar.gz" nirad && sha256sum -- *.tar.gz > sha256sums.txt
       - uses: softprops/action-gh-release@v3
