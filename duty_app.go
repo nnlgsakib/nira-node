@@ -60,7 +60,7 @@ func (app *NiraApp) setupDuties(home, signerAddr, signerID string) {
 func withoutDuties(txs [][]byte) [][]byte {
 	out := make([][]byte, 0, len(txs))
 	for _, tx := range txs {
-		if !duty.Is(tx) && !duty.IsRecoveryVote(tx) {
+		if !duty.Is(tx) && !duty.IsRecoveryVote(tx) && !IsPresence(tx) {
 			out = append(out, tx)
 		}
 	}
@@ -69,6 +69,9 @@ func withoutDuties(txs [][]byte) [][]byte {
 
 func (app *NiraApp) dutyCheckTx(next sdk.CheckTxHandler) sdk.CheckTxHandler {
 	return func(run sdk.RunTx, req *abci.RequestCheckTx) (*abci.ResponseCheckTx, error) {
+		if IsPresence(req.Tx) { // peer-to-peer only (InsertTx)
+			return &abci.ResponseCheckTx{Code: 1, Codespace: "presence"}, nil
+		}
 		if duty.IsRecoveryVote(req.Tx) {
 			if err := app.addRecoveryVote(req.Tx); err != nil {
 				return &abci.ResponseCheckTx{Code: 1, Codespace: "recovery", Log: err.Error()}, nil
@@ -87,6 +90,12 @@ func (app *NiraApp) dutyCheckTx(next sdk.CheckTxHandler) sdk.CheckTxHandler {
 
 func (app *NiraApp) dutyInsertTx(next sdk.InsertTxHandler) sdk.InsertTxHandler {
 	return func(req *abci.RequestInsertTx) (*abci.ResponseInsertTx, error) {
+		if IsPresence(req.Tx) {
+			if presence == nil {
+				return &abci.ResponseInsertTx{Code: 1}, nil
+			}
+			return &abci.ResponseInsertTx{Code: presenceInsertCode(presence.add(req.Tx, app.keyRegistered))}, nil
+		}
 		if duty.IsRecoveryVote(req.Tx) {
 			return &abci.ResponseInsertTx{Code: recoveryInsertCode(app.addRecoveryVote(req.Tx))}, nil
 		}
@@ -113,6 +122,9 @@ func (app *NiraApp) dutyReapTxs(next sdk.ReapTxsHandler) sdk.ReapTxsHandler {
 			return nil, err
 		}
 		res.Txs = append(app.dutyPool.Reap(), res.Txs...)
+		if presence != nil {
+			res.Txs = append(presence.reap(), res.Txs...)
+		}
 		if app.recovery != nil {
 			res.Txs = append(app.recovery.Reap(), res.Txs...)
 		}
@@ -144,7 +156,7 @@ func (app *NiraApp) dutyProcess(next sdk.ProcessProposalHandler) sdk.ProcessProp
 			return &abci.ResponseProcessProposal{Status: abci.ResponseProcessProposal_REJECT}, nil
 		}
 		for _, tx := range req.Txs {
-			if duty.IsRecoveryVote(tx) {
+			if duty.IsRecoveryVote(tx) || IsPresence(tx) {
 				return &abci.ResponseProcessProposal{Status: abci.ResponseProcessProposal_REJECT}, nil
 			}
 		}
@@ -172,6 +184,9 @@ func (app *NiraApp) FinalizeBlock(req *abci.RequestFinalizeBlock) (*abci.Respons
 	}
 	if app.recovery != nil {
 		app.recovery.Block(req.Height)
+	}
+	if app.keyWatch != nil {
+		app.keyWatch.Block(req)
 	}
 	return res, nil
 }

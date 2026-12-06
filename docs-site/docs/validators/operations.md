@@ -71,6 +71,43 @@ cast send $STAKING 'withdraw()' --ledger --rpc-url $RPC
 Keep the node running until the validator has left the committee. Leaving earlier counts as
 downtime.
 
+## Doppelgänger check
+
+Two nodes with the same consensus key double-sign, and that loses the whole bond. This happens
+when keys are copied to a second machine, or a backup or VM snapshot is started while the
+original still runs (the copy does not know what the original signed). `nirad start` stops a
+node before that can happen:
+
+- **Presence.** Every validator node gossips a small message signed with its consensus key every
+  3 s, with a random ID made at start. A node that sees its own key with another ID stops, and
+  keeps announcing while it stops so the other copy stops too.
+- **Pause.** After a start the node signs no vote or proposal for 20 s from the moment it has
+  caught up, so two copies started together find each other before either signs.
+- **Signatures.** A recent block carrying this key's signature at a height the node did not
+  sign means a copy runs elsewhere: the node stops.
+
+A stopped node logs `DOPPELGANGER: stopping so this node cannot double-sign` and exits with
+status **3**. With `RestartPreventExitStatus=3` in the systemd unit (see
+[Configure and run](../run-a-node/configure-and-run#systemd)) it stays down. Shut the other machine
+down (or delete its keys) before you start this one again. A supervisor that restarts it anyway
+(Docker restart policies cannot exclude an exit status) is safe but noisy: every start pauses,
+sees the other copy and stops again, and the validator is jailed for downtime (no stake lost).
+
+```toml
+# app.toml
+[nira]
+doppelganger-check = true   # default
+```
+
+Limits:
+
+- A restart costs about 20 s of votes (the pause).
+- Copies must reach each other over the network. A copy cut off from the other one is caught by
+  the signature check only after a block with its signature arrives, which can be after the
+  first double sign.
+- Off when `priv_validator_laddr` is set: an external signer (tmkms, Horcrux) keeps its own
+  protection. It is the strongest setup: one signer, one record of what was signed.
+
 ## Upgrades
 
 Parameter and contract changes ship only as **chain upgrades** (forks scheduled by height in the

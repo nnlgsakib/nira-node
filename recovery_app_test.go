@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"cosmossdk.io/log/v2"
+	abci "github.com/cometbft/cometbft/abci/types"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
@@ -65,7 +66,10 @@ func TestEarlyLateJoin(t *testing.T) {
 			t.Fatalf("a node that is not voting must answer retry, got %v", err)
 		}
 	}
-	add(vote(0, H-1)) // another height
+	if err := rn.Add(vote(0, H-1)); err != errPastVote { // a past halt: refused for good
+		t.Fatalf("vote for a past halt: got %v", err)
+	}
+	add(vote(0, H+1)) // a halt not reached yet
 	add(vote(4, H))   // jailed
 	add(vote(0, H))
 	add(vote(0, H)) // duplicate
@@ -98,5 +102,25 @@ func TestEarlyLateJoin(t *testing.T) {
 	}
 	if off.state != nil {
 		t.Fatal("recovery-auto = false must not start a recovery")
+	}
+}
+
+// A relayed vote for a halt this node is already past is refused for good (not a retry code), so
+// CometBFT caches it and drops the relay's re-sends quietly instead of logging each one.
+func TestPastVoteNoRetry(t *testing.T) {
+	rn := &recoveryNode{chainID: big.NewInt(9988991), height: func() int64 { return 500 }, log: log.NewNopLogger()}
+	k, _ := crypto.GenerateKey()
+	s := &duty.LocalSigner{Key: k, ChainID: rn.chainID}
+	vote := func(h int64) []byte {
+		sig, _ := s.SignRecovery(h, common.Hash{1})
+		return duty.EncodeRecoveryVote(h, common.Hash{1}, sig)
+	}
+	past := vote(100)
+	if c := recoveryInsertCode(rn.Add(past)); c == abci.CodeTypeOK || c >= abci.CodeTypeRetry {
+		t.Fatalf("vote for a past halt: code %d, want a final rejection", c)
+	}
+	ahead := vote(900)
+	if c := recoveryInsertCode(rn.Add(ahead)); c != abci.CodeTypeRetry {
+		t.Fatalf("vote for a height not reached yet: code %d, want retry", c)
 	}
 }

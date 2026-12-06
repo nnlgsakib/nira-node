@@ -29,7 +29,8 @@ recovery-halt-timeout = "30m"   # default; no block for this long ⇒ the node v
 ```
 
 The node must run under a supervisor that restarts it when it exits (systemd `Restart=always`,
-Docker `restart: unless-stopped`): recovery restarts the node twice. Automatic recovery is off when
+Docker `restart: unless-stopped`): recovery restarts the node twice. With systemd add
+`RestartPreventExitStatus=3`, so a node stopped by the doppelgänger check stays down. Automatic recovery is off when
 `create_empty_blocks = false`, because an idle chain would look halted.
 
 What a node does, with H the last committed height:
@@ -59,6 +60,11 @@ joins.
 
 A node whose last signature is a precommit for a block above H does **not** vote: that block may
 be committed somewhere. It logs `not voting — operators must decide` and waits.
+
+Every restart of the recovery (export, vote, recovered chain) goes through the 20 s signing pause
+of the [doppelgänger check](operations#doppelgänger-check). A validator that comes back after a
+halt has its halt timeout minus that pause, minus catching up, to sign the next block before it
+votes for a recovery itself.
 
 ### Logs
 

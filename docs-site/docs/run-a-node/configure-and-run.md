@@ -53,11 +53,18 @@ User=nira
 ExecStart=/usr/local/bin/nirad start --home /var/lib/nira --log_no_color
 Restart=on-failure
 RestartSec=5
+RestartPreventExitStatus=3
 LimitNOFILE=65535
 
 [Install]
 WantedBy=multi-user.target
 ```
+
+A validator node pauses signing for 20 s after it catches up, to check that no other machine
+runs its consensus key ([doppelgänger check](../validators/operations#doppelgänger-check)). When
+it finds one it exits with status 3; `RestartPreventExitStatus=3` keeps it down until you have
+dealt with the other copy. Other stops exit with status 1 and are restarted (halt recovery needs
+that).
 
 ```bash
 sudo systemctl enable --now nirad

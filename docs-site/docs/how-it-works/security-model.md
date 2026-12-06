@@ -75,6 +75,7 @@ Other mechanisms keep the sample close to the pool:
 | Eviction on a small pool | with pool ≈ committee there is rarely a live unseated replacement; members then stay and the epoch-end downtime rule applies |
 | Recovery needs a process supervisor | the node exits twice during recovery; without `Restart=always` (or Docker restart policy) it stays down |
 | Late return after a recovery | a validator that committed randomness before the halt and reaches the recovered chain after that epoch's reveal window loses 1 % (missed reveal) |
+| Same consensus key on two machines (copied keys, restored backup or snapshot) | the [doppelgänger check](../validators/operations#doppelgänger-check) pauses signing 20 s after a start and stops a node that sees its key in use elsewhere; a copy cut off from the network can still double-sign before the signature check sees it |
 | Duty key on the node | local key with a double-attestation guard, or `nirad duty signer` on a separate host; an HSM/KMS backend is not built |
 | Upgrades without on-chain governance | forks compiled into the binary and scheduled by height; operators install the release before the fork height |
 | No external audit yet | contracts, x/sysvalset and the duty path need one before mainnet |
@@ -84,6 +85,6 @@ Other mechanisms keep the sample close to the pool:
 | Asset | Recommendation |
 |---|---|
 | Operator key | hardware wallet; never on the server |
-| Consensus key | on the node, or in a remote signer; never run two nodes with the same key (that is a double sign) |
+| Consensus key | on the node, or in a remote signer; never run two nodes with the same key (that is a double sign; the doppelgänger check stops a second copy it can see) |
 | Duty key | on the node or in `nirad duty signer`; keep `data/duty_sign_state.json` with it (it is the double-attest guard); never let two signers hold the same key; replace it with `setDuty` if exposed |
 | Node | Linux, firewall the RPC ports, use sentry nodes for P2P on large deployments |

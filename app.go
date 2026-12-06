@@ -132,6 +132,8 @@ type NiraApp struct {
 	dutyPool              *duty.Pool
 	dutyRunner            *duty.Runner
 	recovery              *recoveryNode // nil unless `nirad start`
+	keyWatch              *keyWatch     // nil unless `nirad start` with doppelganger-check
+	valKeys               validatorKeys // validators' consensus keys (keyRegistered)
 
 	ModuleManager      *module.Manager
 	BasicModuleManager module.BasicManager

@@ -67,6 +67,7 @@ func (app *NiraApp) configureEVMMempool(appOpts servertypes.AppOptions, logger l
 	app.setupDuties(cast.ToString(appOpts.Get(flags.FlagHome)),
 		cast.ToString(appOpts.Get("nira.duty-signer")), cast.ToString(appOpts.Get("nira.duty-signer-id")))
 	app.setupRecovery(cast.ToString(appOpts.Get(flags.FlagHome)), appOpts)
+	app.setupKeyWatch(appOpts)
 	app.SetPrepareProposal(app.dutyPrepare(proposalHandler.PrepareProposalHandler()))
 	app.SetProcessProposal(app.dutyProcess(proposalHandler.ProcessProposalHandler()))
 	app.SetInsertTxHandler(app.dutyInsertTx(insertTxHandler))

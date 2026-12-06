@@ -47,7 +47,12 @@ const (
 )
 
 // errNotVoting: no recovery in progress here (yet); the mempool may offer the vote again later.
-var errNotVoting = errors.New("recovery: not collecting votes")
+var (
+	errNotVoting = errors.New("recovery: not collecting votes")
+	// errPastVote: a relayed vote for a halt this node is already past. Not a retry code, so CometBFT
+	// keeps it in its seen cache and drops the relay's re-sends quietly.
+	errPastVote = errors.New("recovery: vote for a past halt")
+)
 
 type recoveryNode struct {
 	home    string
@@ -95,7 +100,10 @@ func RecoveryPreStart(cmd *cobra.Command) error {
 		chainID := new(big.Int).SetUint64(cast.ToUint64(v.Get("evm.evm-chain-id")))
 		signer = func() (duty.Signer, error) { return duty.NewSigner(home, addr, id, chainID) }
 	}
-	return sysvalset.RecoveryPreStart(home, cfg.PrivValidatorStateFile(), cfg.DBDir(), cfg.DBBackend, cfg.GenesisFile(), signer, sc.Logger.With("module", "nira-recovery"))
+	if err := sysvalset.RecoveryPreStart(home, cfg.PrivValidatorStateFile(), cfg.DBDir(), cfg.DBBackend, cfg.GenesisFile(), signer, sc.Logger.With("module", "nira-recovery")); err != nil {
+		return err
+	}
+	return keyWatchPreStart(v, cfg, sc.Logger) // after the recovery steps, which may rewrite priv_validator_state.json
 }
 
 func (app *NiraApp) setupRecovery(home string, opts servertypes.AppOptions) {
@@ -174,34 +182,34 @@ func (rn *recoveryNode) begin(h int64, why string, votes ...[]byte) {
 // it starts its own recovery now instead of after the halt timeout: until then every recovered
 // peer drops it for its halted-chain consensus messages and redials at once (CometBFT persistent
 // peers), hundreds of times a second.
-func (rn *recoveryNode) early(tx []byte) {
+func (rn *recoveryNode) early(tx []byte) (past bool) {
 	h := rn.height()
-	if !rn.auto || rn.stopping || h <= 0 {
-		return
-	}
 	v, err := duty.ParseRecoveryVote(tx, rn.chainID)
-	if err != nil || v.HaltHeight != h {
-		return
+	if err == nil && h > 0 && v.HaltHeight < h {
+		return true
+	}
+	if !rn.auto || rn.stopping || h <= 0 || err != nil || v.HaltHeight != h {
+		return false
 	}
 	if rn.earlyH != h {
 		out, err := rn.view(h, sysabi.Staking, sysabi.StakingABI, "activeCount")
 		if err != nil {
-			return
+			return false
 		}
 		c, err := rn.view(h, sysabi.Committee, sysabi.CommitteeABI, "getCommittee")
 		if err != nil {
-			return
+			return false
 		}
 		rn.earlyH, rn.earlyActive, rn.earlyComm = h, int(out[0].(uint32)), c[0].([]uint64)
 		rn.earlySeen, rn.earlyVotes, rn.earlyTxs = map[common.Address]bool{}, map[common.Hash]map[uint64]bool{}, map[common.Hash][][]byte{}
 	}
 	if rn.earlySeen[v.Signer] || len(rn.earlySeen) >= maxEarlySigners {
-		return
+		return false
 	}
 	rn.earlySeen[v.Signer] = true
 	id, err := rn.activeSigner(h, v.Signer)
 	if err != nil {
-		return
+		return false
 	}
 	set := rn.earlyVotes[v.StateHash]
 	if set == nil {
@@ -213,6 +221,7 @@ func (rn *recoveryNode) early(tx []byte) {
 	if sysvalset.RecoveryQuorum(set, rn.earlyActive, rn.earlyComm) == nil {
 		rn.begin(h, "the network recovered from this height (quorum of relayed votes); restarting to vote", rn.earlyTxs[v.StateHash]...)
 	}
+	return false
 }
 
 // activeSigner: the id of the Active validator whose duty key is addr, at height h.
@@ -270,7 +279,9 @@ func (rn *recoveryNode) Add(tx []byte) error {
 
 func (rn *recoveryNode) addLocked(tx []byte) error {
 	if rn.state == nil {
-		rn.early(tx)
+		if rn.early(tx) {
+			return errPastVote
+		}
 		return errNotVoting
 	}
 	if rn.state.Phase != sysvalset.PhaseVote || rn.active == 0 {

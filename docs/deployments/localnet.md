@@ -213,3 +213,42 @@ Docker Desktop (one Windows host), mainnet profile (committee 100, epoch 1,800, 
 
 Found: a stopped node printed the full CLI usage after `Error: context canceled`; fixed (`SilenceUsage` once the
 arguments are parsed).
+
+## Doppelgänger run (2026-12-06)
+
+Docker localnet, devnet profile, 11 nodes, `[nira] doppelganger-check = true` (default),
+`recovery-halt-timeout = "60s"`.
+
+| Step | Result |
+|---|---|
+| All 11 nodes restarted at once | every validator paused signing 20 s after catching up, then signed; blocks resumed, no false stop |
+| Copy of node9 (validator 10) started together with node9, both peered with the network | both logged `DOPPELGANGER` and stopped during the pause; the copy signed nothing; 0 slashes |
+| Same, copy peered only with node0 (no direct link to node9), twice | both stopped each time: node0 relayed both copies' messages; 0 slashes |
+| Copy started while node9 was running and signing (restored backup) | the copy stopped during its pause; node9 kept validating; 0 slashes |
+| Halt: 3 of 7 seated killed at H = 21673, back after 90 s | the late nodes timed out, voted, quorum 11 of 11 nodes; every node installed the recovered genesis (initial height 21675) through the signing pause; identical block and app hash at 21710 on all 11; 0 slashes |
+
+Found and fixed during the run:
+- a node refused votes while paused; CometBFT never asks again for a refused vote, so a network
+  restarted all at once (or a halt recovery) made no block. The in-process signer now holds the
+  request until the pause ends;
+- the first presence relay kept one message per key: two copies sending in the same second could
+  each have only their own message relayed and never hear each other. Relays now keep one message
+  per key and instance (at most 8 instances per key);
+- a stopping node went quiet, so its copy could pass the pause and sign; it now keeps announcing
+  until it exits;
+- every graceful stop exits with status 1, so `Restart=on-failure` restarted a stopped copy in a
+  loop; a doppelgänger stop now exits with status 3 (`RestartPreventExitStatus=3` in the systemd
+  unit);
+- unknown keys cost an EVM view per message; the validators' keys are now cached (reloaded at most
+  every 30 s) and checked before the signature.
+
+An earlier attempt (one node skips one checkpoint vote and stops if that vote appears anyway) was
+dropped: the copy was drawn into the committee before the check ended and validator 7 was
+tombstoned. Validator 9 was tombstoned by the run before it, without any check.
+
+Not caused by the check, seen during the halt runs:
+- three volumes still had `recovery-halt-timeout = "30m"` from an older config (the init copy only
+  runs on an empty volume); set to 60 s by hand;
+- killing seated validators mid-block left them with a precommit above H, so they refused to vote
+  (`operators must decide`, as specified); resolved with `nirad recovery unlock` on every node
+  (block H+1 had no commit anywhere), then the halted chain resumed.
