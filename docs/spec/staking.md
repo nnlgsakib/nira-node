@@ -1,7 +1,7 @@
 # Staking spec
 
 - Spec ID: STAKE
-- Version: 0.5 — 2026-12-05
+- Version: 0.6 — 2026-12-10
 - Status: specified
 - Mechanism skill: protocol-staking-validators
 - Requirements covered: R-F1, R-F2, R-F3, R-F5, R-F6, R-C3
@@ -40,6 +40,7 @@ Not in scope: committee drawing (COMM), randomness (RAND), checkpoint attestatio
 | consAddrOwner | Map<Bytes20, ValidatorId> | consensus address = first 20 bytes of sha256(consPubKey) | register, rotateKey | maps consensus signer → validator; never deleted |
 | dutyOwner | Map<Address, ValidatorId> | duty address | register, setDuty | never deleted ⇒ duty addresses never reused |
 | dutyRetiredAt | Map<Address, Height> | duty address | setDuty | height an address stopped being current (double-attest attribution) |
+| dutyBoundAt | Map<Address, Height> | duty address | register, setDuty | height an address was bound; signatures for earlier heights are not attributable |
 | readyList | Map<Epoch, List<ValidatorId, ≤ 5,100>> | draw epoch | markReady | built during epoch d−1 for draw at end of d; pruned after use |
 | readyMark | Map<(ValidatorId, Epoch), bool> | | markReady | prevents duplicates |
 | signedCount | Map<(Epoch, ValidatorId), uint32> | | recordSigners | blocks signed per epoch |
@@ -48,7 +49,7 @@ Not in scope: committee drawing (COMM), randomness (RAND), checkpoint attestatio
 
 ## 4. Operations
 ```
-op Register(caller, consPubKey: PubKey<ed25519>, pop: Sig<ed25519>, duty: Address)  payable
+op Register(caller, consPubKey: PubKey<ed25519>, pop: Sig<ed25519>, duty: Address, dutyPop: Sig<secp256k1>)  payable
   auth:   caller signs
   checks:
     C1  msg.value == P-STAKE-bond                                 → ErrWrongBond
@@ -56,7 +57,8 @@ op Register(caller, consPubKey: PubKey<ed25519>, pop: Sig<ed25519>, duty: Addres
     C3  len(consPubKey) == 32 and is a valid ed25519 point         → ErrBadKey
     C4  keyOwner[sha256(consPubKey)] absent                        → ErrKeyUsed
     C5  ed25519_verify(consPubKey, "REGISTER"||chainId||caller, pop)  → ErrBadPoP
-    C6  duty ≠ 0, duty ≠ caller, dutyOwner[duty] and operatorOf[duty] absent → ErrBadDuty
+    C6  ecrecover(keccak256("nira-duty-key-v1"||chainId||caller), dutyPop) == duty (OZ ECDSA, low-s) → ErrBadDuty
+    C7  duty ≠ 0, duty ≠ caller, dutyOwner[duty] and operatorOf[duty] absent → ErrBadDuty
   effects:
     E1  id := nextId ; nextId += 1
     E2  validators[id] := {operator: caller, consPubKey, bond: msg.value, status: Pending,
@@ -75,13 +77,13 @@ op MarkReady(id)                       # replaces SignalReady (ADR-0013)
   emits:  Ready{id, drawEpoch: currentEpoch + 1}
   cost:   O(1), 2 storage writes
 
-op SetDuty(caller, duty: Address)
+op SetDuty(caller, duty: Address, dutyPop: Bytes)
   auth:   operator
   checks:
     C1  v.status ≠ Withdrawn and not tombstoned                     → ErrNotValidator
-    C2  as Register C6                                              → ErrBadDuty
+    C2  as Register C6 and C7                                       → ErrBadDuty
   effects:
-    E1  dutyRetiredAt[v.duty] := blockHeight ; v.duty := duty ; dutyOwner[duty] := id
+    E1  dutyRetiredAt[v.duty] := blockHeight ; v.duty := duty ; dutyOwner[duty] := id ; dutyBoundAt[duty] := blockHeight
   emits:  DutyChanged{id, duty}
 
 op RequestExit(caller)
@@ -262,7 +264,7 @@ stateDiagram-v2
 |---|---|---|
 | ErrWrongBond, ErrOperatorExists, ErrBadKey, ErrKeyUsed, ErrBadPoP | Register / RotateKey | see checks |
 | ErrNotValidator | SetDuty, UnjailByDuty | |
-| ErrBadDuty | Register, SetDuty | duty address zero, the operator, or already used |
+| ErrBadDuty | Register, SetDuty | duty proof not signed by the duty key for this operator and chain; duty address zero, the operator, or already used |
 | ErrCannotExit, ErrNotUnbonding, ErrStillUnbonding | exit flow | |
 | ErrCannotRotate, ErrSeated, ErrCooldown | RotateKey | |
 | ErrNotJailed, ErrStillJailed, ErrWrongTopUp | Unjail | |
@@ -297,6 +299,7 @@ Changing P-STAKE-bond requires an upgrade migration that tops up or refunds ever
 | A2 | each of C1–C5 violated | Register | corresponding error, no state change |
 | A3 | Active, not seated | two accepted attestations in one epoch | listed once in readyList[e+1]; Pending or seated: not listed |
 | A9 | duty address = operator / zero / already used | Register or SetDuty | ErrBadDuty |
+| A10 | duty proof missing, for another operator, or by another key (front-running, binding a victim's address) | Register or SetDuty | ErrBadDuty (test/Attack.t.sol A2, A3) |
 | A10 | Jailed for downtime with full bond, jail over | UnjailByDuty from the duty address | Active; from any other address → ErrNotValidator |
 | A11 | Active, no attestation for 2 full epochs, a checkpoint finalized in that window | epoch end (or ReportInactive) | Jailed, kind Inactivity, bond intact; UnjailByDuty after jail period (localnet 2026-12-04) |
 | A12 | same, but no checkpoint finalized in the window | epoch end / ReportInactive | not jailed / ErrNotInactive |
@@ -311,6 +314,7 @@ Changing P-STAKE-bond requires an upgrade migration that tops up or refunds ever
 
 ## Changelog
 - 0.1 — initial
+- 0.6 — 2026-12-10 pre-launch review (docs/security/contracts-review.md): duty proof of possession (Register C6, SetDuty C2), dutyBoundAt; dutyOf(signer, h) counts only heights from binding to retirement.
 - 0.5 — 2026-12-05 RecordSigners takes the absent list and returns seated members due for eviction (P-COMM-evict_after); Validator.lastSigned (slot 3, set on signing and on seating). Tests: Evict.t.sol, Scale.t.sol.
 - 0.4 — 2026-12-04 Q18 inactivity rule: lastAttestEpoch per validator, bounded sweep S1b with finality guard, permissionless ReportInactive, Slash kind Inactivity (0%, jail only). Tests: contracts/test/Inactivity.t.sol.
 - 0.3 — 2026-12-04 ADR-0013: duty address per validator (Register arg, SetDuty, dutyOwner, dutyRetiredAt); SignalReady removed, readiness via FIN → MarkReady; UnjailByDuty for slash-free jails.

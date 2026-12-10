@@ -104,8 +104,8 @@ signatures is a **double attestation**:
 reportDoubleAttest(id, h, hashA, sigA, hashB, sigB)
 ```
 
-Anyone may submit it within `EVIDENCE_MAX_AGE`. The signer is resolved with
-`STAKING.dutyOf(signer, h)`, so a duty key retired after height *h* is still attributable. The
+Anyone may submit it within `EVIDENCE_MAX_AGE`, for a checkpoint height that has passed. The signer is resolved with
+`STAKING.dutyOf(signer, h)`: a duty key answers for the heights from its binding to its retirement, so one retired after height *h* is still attributable and signatures made before binding never count. The
 penalty is a **100 % slash and tombstoning**.
 
 Breaking checkpoint finality therefore costs more than 1/3 of all bonds (on mainnet with *N*

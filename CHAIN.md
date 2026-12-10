@@ -145,6 +145,7 @@ Registries: [parameters](docs/spec/parameters.md) (37) · [invariants](docs/spec
 | K12 | ~~SpikeCommittee.sol~~ — closed: deleted, replaced by real contracts | — | — | — | — |
 | K14 | Windows hosts: CometBFT file ops fail on NTFS / Windows bind mounts (`priv_validator_state.json: Access is denied`, `cs.wal: permission denied` — halted 2 localnet validators) and Docker Desktop blocks run 4–5 s | medium | high | Validators run on Linux only (ops-infrastructure); Windows for development | ops-infrastructure |
 | K10 | Admin wallet key compromise ⇒ 357 M stolen / chain takeover | medium | critical | Accepted (ADR-0012): single key on a hardware wallet, never on a server, never an operator key | ops-launch |
+| K15 | Leaked duty key ⇒ the holder can forge a double attestation: 100 % slash + tombstone (docs/security/contracts-review.md D1) | low | high | Duty key on the node or a remote signer, never shared; `setDuty` on suspicion; owner to confirm 100 % or lower the double-attest slash before genesis | user |
 
 ## Production readiness
 See [docs/readiness.md](docs/readiness.md): not ready — blockers B1 audit, B2 multi-host testnet, B3 genesis ceremony, B4 admin-allocation plan; code-side checks complete.

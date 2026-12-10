@@ -66,7 +66,7 @@ stateDiagram-v2
 
 ## Registration
 
-`register(consPubKey, pop, duty)` with `msg.value` of exactly 100,000 NIRA:
+`register(consPubKey, pop, duty, dutyPop)` with `msg.value` of exactly 100,000 NIRA:
 
 | Check | Rule |
 |---|---|
@@ -75,9 +75,10 @@ stateDiagram-v2
 | C3 | `consPubKey` is a valid ed25519 point |
 | C4 | the consensus key has never been used, by anyone, at any time |
 | C5 | `pop` is an ed25519 signature by `consPubKey` over `"REGISTER" ‖ chainId ‖ caller`, checked by the [ed25519 precompile](../developers/ed25519-precompile) |
-| C6 | `duty` is non-zero, differs from the caller, and is not an existing duty or operator address |
+| C6 | `dutyPop` is a signature by the `duty` key over `keccak256("nira-duty-key-v1" ‖ chainId ‖ caller)` |
+| C7 | `duty` is non-zero, differs from the caller, and is not an existing duty or operator address |
 
-The proof of possession (C5) prevents someone from registering a consensus key they do not hold.
+The proofs of possession (C5, C6) prevent someone from registering a consensus key or a duty key they do not hold: a front-runner cannot take a pending registration's keys, and nobody can block an address by binding it as their duty.
 Without it, an attacker could claim an honest validator's key and attribute that validator's
 signatures, or slashable evidence, to itself.
 
@@ -113,4 +114,4 @@ validator cannot withdraw before its last slashable act becomes provable.
 | Operation | Constraints | Effect on past liability |
 |---|---|---|
 | `rotateKey(newKey, pop)` | Pending or Active, not seated, once per `KEY_ROTATION_COOLDOWN` epochs, new key unused, PoP over `"ROTATE" ‖ chainId ‖ operator` | the old key stays mapped to the validator, so double-sign evidence on it still slashes |
-| `setDuty(duty)` | not withdrawn or tombstoned; same rules as registration C6 | the old duty address is recorded with its retirement height, so `dutyOf(signer, h)` still attributes double attestations at earlier heights |
+| `setDuty(duty, dutyPop)` | not withdrawn or tombstoned; same rules as registration C6 and C7 | the old duty address is recorded with its retirement height, so `dutyOf(signer, h)` still attributes double attestations at earlier heights |

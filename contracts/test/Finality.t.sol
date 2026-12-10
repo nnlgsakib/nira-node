@@ -127,7 +127,7 @@ contract FinalityTest is Base {
         bytes memory a = _sig(0, H, HASH);
         bytes memory b = _sig(0, H, keccak256("fork"));
         vm.prank(opAddr(0));
-        st.setDuty(vm.addr(0xBEEF)); // rotate after signing at H
+        st.setDuty(vm.addr(0xBEEF), dpop(0xBEEF, opAddr(0))); // rotate after signing at H
         vm.expectRevert(SystemFinality.ErrBadSig.selector);
         fin.attest(id0, H, HASH, a); // old key no longer attests
         fin.reportDoubleAttest(id0, H, HASH, a, keccak256("fork"), b); // but still slashable

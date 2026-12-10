@@ -90,6 +90,7 @@ contract SystemFinality is SystemBase {
         external
     {
         if (hashA == hashB) revert ErrSameHash(); // C1
+        if (h == 0 || h % Sys.FIN_INTERVAL != 0 || h >= block.number) revert ErrNotCheckpoint(); // C0: a past checkpoint height
         IStaking st = IStaking(Sys.STAKING);
         if (id == 0 || st.dutyOf(_signer(h, hashA, sigA), h) != id || st.dutyOf(_signer(h, hashB, sigB), h) != id) {
             revert ErrBadSig(); // C2: both signed by a key that was this id's duty key at h

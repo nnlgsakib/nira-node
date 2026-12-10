@@ -65,6 +65,10 @@ var (
 	presenceMagic = []byte("NIRAPRS1")
 	presenceLen   = 8 + 8 + 16 + 32 + 64 // magic, unix time, instance ID, public key, signature
 	errOwnCopy    = errors.New("presence: this node's own message")
+	// dropped without fault: gossip races, startup, or a key not (yet) registered; accepted quietly
+	errStale    = errors.New("presence: stale")
+	errUnknown  = errors.New("presence: not a validator key")
+	errNotNewer = errors.New("presence: not newer")
 )
 
 func IsPresence(bz []byte) bool { return len(bz) == presenceLen && bytes.Equal(bz[:8], presenceMagic) }
@@ -289,19 +293,19 @@ func (p *presenceNode) add(bz []byte, registered func([]byte) bool) error {
 	}
 	ts, id, pub, sig := binary.BigEndian.Uint64(bz[8:16]), bz[16:32], bz[32:64], bz[64:]
 	if age := time.Since(time.Unix(int64(ts), 0)); age > presenceTTL || age < -presenceTTL {
-		return errors.New("presence: stale")
+		return errStale
 	}
 	own := bytes.Equal(pub, p.pub)
 	// cheap checks before the signature: anyone can make signed messages with fresh keys
 	if !own && !registered(pub) {
-		return errors.New("presence: not a validator key")
+		return errUnknown
 	}
 	newer := func() bool { return ts > p.last[string(pub)][string(id)] }
 	p.mu.Lock()
 	ok := newer()
 	p.mu.Unlock()
 	if !own && !ok {
-		return errors.New("presence: not newer")
+		return errNotNewer
 	}
 	if !ed25519.PubKey(pub).VerifySignature(presenceSignBytes(p.chainID, ts, id, pub), sig) {
 		return errors.New("presence: bad signature")
@@ -317,7 +321,7 @@ func (p *presenceNode) add(bz []byte, registered func([]byte) bool) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if !newer() {
-		return errors.New("presence: not newer")
+		return errNotNewer
 	}
 	// relayed per key and instance: a relay keeping one message per key could keep only one of
 	// two copies that send in the same second, and they would never hear each other
@@ -354,9 +358,10 @@ func (app *NiraApp) keyRegistered(pub []byte) bool {
 	if c.keys[k] || time.Since(c.at) < keysReload {
 		return c.keys[k]
 	}
-	c.at = time.Now()
+	// cache only a successful load: before the first block it fails, and caching that time
+	// made the node refuse (and not relay) every peer's presence for keysReload
 	if keys, err := app.loadValidatorKeys(); err == nil {
-		c.keys = keys
+		c.keys, c.at = keys, time.Now()
 	}
 	return c.keys[k]
 }
@@ -387,11 +392,16 @@ func (app *NiraApp) loadValidatorKeys() (map[[32]byte]bool, error) {
 	return keys, nil
 }
 
+// CometBFT logs every non-OK insert at info level, and its seen-cache already drops repeats; the
+// app decides what to relay. Harmless drops answer OK so they are not logged; faults stay 1.
+// Never a retry code: CometBFT caches the message and drops repeats quietly.
 func presenceInsertCode(err error) uint32 {
-	if err == nil {
+	switch {
+	case err == nil, errors.Is(err, errOwnCopy), errors.Is(err, errStale), errors.Is(err, errUnknown), errors.Is(err, errNotNewer):
 		return abci.CodeTypeOK
+	default:
+		return 1
 	}
-	return 1 // never a retry code: CometBFT caches it and drops repeats quietly
 }
 
 // keyWatch is the signature check, after each finalized block.

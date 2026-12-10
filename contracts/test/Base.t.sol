@@ -74,6 +74,13 @@ abstract contract Base is Test {
         return abi.encodePacked(keccak256(abi.encodePacked(key, m)), key);
     }
 
+    /// Duty key proof: the duty key `pk` signs STAKING.dutyDigest(op), built here byte for byte
+    /// (no external call: it would consume vm.prank / expectRevert).
+    function dpop(uint256 pk, address op) internal view returns (bytes memory) {
+        (uint8 vv, bytes32 r, bytes32 s) = vm.sign(pk, keccak256(abi.encodePacked("nira-duty-key-v1", block.chainid, op)));
+        return abi.encodePacked(r, s, vv);
+    }
+
     function idOf(uint256 i) internal view returns (uint64) {
         return st.idOfOperator(opAddr(i));
     }
@@ -88,7 +95,7 @@ abstract contract Base is Test {
         address op = opAddr(i);
         vm.deal(op, op.balance + Sys.BOND);
         vm.prank(op);
-        st.register{value: Sys.BOND}(consKey(i), pop(consKey(i), "REGISTER", op), dutyAddr(i));
+        st.register{value: Sys.BOND}(consKey(i), pop(consKey(i), "REGISTER", op), dutyAddr(i), dpop(DUTY0 + i, op));
         return st.idOfOperator(op);
     }
 

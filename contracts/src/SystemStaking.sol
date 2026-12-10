@@ -2,6 +2,7 @@
 pragma solidity 0.8.39;
 
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
+import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import {Sys, Status, SlashKind, Validator, SystemBase, IStaking, IEd25519, IFinality} from "./System.sol";
 
 /// @title STAKE — validator registry (docs/spec/staking.md)
@@ -47,6 +48,7 @@ contract SystemStaking is SystemBase, ReentrancyGuardTransient, IStaking {
     mapping(address => uint64) public idOfConsAddr; // consensus address -> id; never deleted
     mapping(address => uint64) public dutyOwner; // duty address -> id; never deleted, never reused
     mapping(address => uint64) public dutyRetiredAt; // height a duty address stopped being current (0 = current)
+    mapping(address => uint64) public dutyBoundAt; // height a duty address was bound (its signatures count from here)
     mapping(uint32 => uint64[]) internal readyList; // draw epoch -> ids
     mapping(uint32 => uint32) public epochBlocks; // blocks recorded per epoch (downtime base)
     mapping(uint64 => uint32) public lastAttestEpoch; // epoch of the last accepted attestation (inactivity rule)
@@ -61,12 +63,14 @@ contract SystemStaking is SystemBase, ReentrancyGuardTransient, IStaking {
     // ------------------------------------------------------------------ operator ops
 
     /// duty: the node's duty address (no funds needed); it sends the zero-fee duty txs.
-    function register(bytes32 consPubKey, bytes calldata pop, address duty) external payable {
+    /// dutyPop: the duty key's signature over dutyDigest(operator), so no one binds a key they do not hold.
+    function register(bytes32 consPubKey, bytes calldata pop, address duty, bytes calldata dutyPop) external payable {
         if (msg.value != Sys.BOND) revert ErrWrongBond(); // C1
         if (idOfOperator[msg.sender] != 0 || dutyOwner[msg.sender] != 0) revert ErrOperatorExists(); // C2
         if (consPubKey == bytes32(0)) revert ErrBadKey(); // C3 (point validity checked by C5)
         if (keyOwner[consPubKey] != 0) revert ErrKeyUsed(); // C4
         _checkPoP(consPubKey, "REGISTER", pop); // C5
+        _checkDutyPoP(duty, dutyPop); // C6
         uint32 e = _epoch();
         uint64 id = ++lastId; // E1
         Validator storage v = validators[id];
@@ -84,10 +88,11 @@ contract SystemStaking is SystemBase, ReentrancyGuardTransient, IStaking {
 
     /// Operator replaces the duty address (lost or compromised node key). The old address stays
     /// attributable to this id for heights before the change (double-attest evidence).
-    function setDuty(address duty) external {
+    function setDuty(address duty, bytes calldata dutyPop) external {
         uint64 id = _idOf(msg.sender);
         Validator storage v = validators[id];
         if (v.status == Status.Withdrawn || v.tombstoned) revert ErrNotValidator();
+        _checkDutyPoP(duty, dutyPop);
         dutyRetiredAt[v.duty] = uint64(block.number);
         _bindDuty(id, duty, msg.sender);
     }
@@ -394,11 +399,17 @@ contract SystemStaking is SystemBase, ReentrancyGuardTransient, IStaking {
         if (id != 0 && validators[id].duty != duty) id = 0;
     }
 
-    /// Id a duty signature at `height` is attributable to: the address was this id's duty then.
+    /// Id a duty signature at `height` is attributable to: the address was this id's duty then
+    /// (bound at or before `height`, not yet retired).
     function dutyOf(address signer, uint64 height) external view returns (uint64 id) {
         id = dutyOwner[signer];
         uint64 retired = dutyRetiredAt[signer];
-        if (id != 0 && retired != 0 && height >= retired) id = 0;
+        if (id != 0 && (height < dutyBoundAt[signer] || (retired != 0 && height >= retired))) id = 0;
+    }
+
+    /// What a duty key signs (raw ECDSA, no prefix) to be bound to `operator`'s validator.
+    function dutyDigest(address operator) public view returns (bytes32) {
+        return keccak256(abi.encodePacked("nira-duty-key-v1", block.chainid, operator));
     }
 
     /// Explorer page: validators fromId .. fromId+count-1 (capped at lastId), with blocks signed
@@ -469,8 +480,15 @@ contract SystemStaking is SystemBase, ReentrancyGuardTransient, IStaking {
             revert ErrBadDuty();
         }
         dutyOwner[duty] = id;
+        dutyBoundAt[duty] = uint64(block.number);
         validators[id].duty = duty;
         emit DutyChanged(id, duty);
+    }
+
+    /// The duty key signed dutyDigest(msg.sender): the key holder agreed to serve this operator.
+    function _checkDutyPoP(address duty, bytes calldata sig) internal view {
+        (address a, ECDSA.RecoverError err,) = ECDSA.tryRecoverCalldata(dutyDigest(msg.sender), sig);
+        if (err != ECDSA.RecoverError.NoError || a != duty) revert ErrBadDuty();
     }
 
     function _min(uint256 a, uint256 b) internal pure returns (uint256) {

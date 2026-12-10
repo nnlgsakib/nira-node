@@ -41,7 +41,8 @@ Do this when a node is lost, moved or compromised. On the new node:
 
 ```bash
 nirad duty address --home ~/.nira        # new address
-cast send $STAKING 'setDuty(address)' <newDutyAddress> --ledger --rpc-url $RPC
+nirad duty pop --operator <operator> --evm-chain-id <id> --home ~/.nira   # proof
+cast send $STAKING 'setDuty(address,bytes)' <newDutyAddress> <proof> --ledger --rpc-url $RPC
 ```
 
 The old address stops working at once. It remains liable for double attestations at heights

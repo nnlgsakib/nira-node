@@ -1,7 +1,7 @@
 # Checkpoint finality spec
 
 - Spec ID: FIN
-- Version: 0.6 — 2026-12-05
+- Version: 0.7 — 2026-12-10
 - Status: specified
 - Mechanism skill: protocol-consensus
 - Requirements covered: R-N7, R-N8
@@ -54,13 +54,14 @@ op ReportDoubleAttest(caller, id, height, hashA, sigA, hashB, sigB)
   auth:   anyone
   checks:
     C1  hashA ≠ hashB                                                               → ErrSameHash
+    C0  height ≠ 0, height mod P-FIN-interval == 0, height < blockHeight (a checkpoint that exists)  → ErrNotCheckpoint
     C2  STAKE.dutyOf(ecrecover(EIP712(height, hashA), sigA), height) == id and same for B   → ErrBadSig
     C3  blockHeight ≤ height + P-CONS-evidence_max_age_blocks                       → ErrTooOld
   effects:
     E1  STAKE.Slash(id, P-FIN-slash_double_attest, DoubleAttest, tombstone = true)
   emits:  DoubleAttestSlashed{id, height}
 ```
-Note: the duty key can be replaced (STAKE.SetDuty). Double-attest evidence is checked with STAKE.dutyOf(signer, height): a retired duty key still answers for heights before its retirement.
+Note: the duty key can be replaced (STAKE.SetDuty). Double-attest evidence is checked with STAKE.dutyOf(signer, height): a key answers for the heights from its binding to its retirement, so a retired key still answers for earlier heights and signatures made before binding never count.
 
 ## 5. Hooks
 ```
@@ -174,6 +175,7 @@ Signature aggregation (BLS) can replace per-validator Attest later without chang
 ## Changelog
 - 0.1 — initial
 - 0.2 — 2026-12-04 implementation: checkpoint stores its attester budget; attestations tracked in per-checkpoint bitmaps; malformed signatures revert ErrBadSig (deviation 9). Code: SystemFinality.sol
+- 0.7 — 2026-12-10 pre-launch review: ReportDoubleAttest C0 (past checkpoint heights only); dutyOf ignores heights before the key was bound.
 - 0.6 — 2026-12-05 recovery record holds the halt block time and hash; genesis_time = halt time + 1 s, checked at InitChain; JSON-RPC gap block at H+1. Found with an explorer attached: the first recovered block carried the chain's launch time, and its zero parentHash plus the missing H+1 made Blockscout reject H+2 and retry H+1 in a loop. Late join without the halt timeout (relayed quorum), vote re-gossip 10 s: a late node joined in 19 s instead of after its 30 min timeout.
 - 0.5 — 2026-12-05 automatic halt recovery (node-side, consensus-key lock), quorum also needs more than 1/3 of the committee at H, recovered committee drawn from the whole Active pool (any valid signature set gives the same chain).
 - 0.4 — 2026-12-04 halt recovery built: committee drawn from the signers, initial height H+2, keccak digest over the state hash, no jail for unseated members; restart from export keeps the set. Duty signer guard refuses a second hash per checkpoint height.

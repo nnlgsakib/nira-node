@@ -39,9 +39,9 @@ nirad duty register-tx --operator 0xYourOperatorAddress --home ~/.nira
 }
 ```
 
-`data` encodes `STAKING.register(consPubKey, proofOfPossession, dutyAddress)`. The proof of
+`data` encodes `STAKING.register(consPubKey, proofOfPossession, dutyAddress, dutyProof)`. The proof of
 possession is an ed25519 signature by the node's consensus key over
-`"REGISTER" ‖ chainId ‖ operator`, so nobody can register your key under another address.
+`"REGISTER" ‖ chainId ‖ operator`, and the duty proof is the node's duty key signing the operator address, so nobody can register your keys under another address.
 
 ## 3. Send it from the operator wallet
 

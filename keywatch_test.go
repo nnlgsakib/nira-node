@@ -2,6 +2,7 @@ package nira
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -154,5 +155,17 @@ func TestPresence(t *testing.T) {
 	e, _ := node(6, now-5)
 	if d.add(e.message(ts), func([]byte) bool { return false }); *dStops != 1 {
 		t.Fatal("copy not caught without the validator set")
+	}
+}
+
+// Harmless drops answer OK (CometBFT logs every non-OK insert); faults stay 1, never retry.
+func TestPresenceInsertCode(t *testing.T) {
+	for _, err := range []error{nil, errOwnCopy, errStale, errUnknown, errNotNewer} {
+		if presenceInsertCode(err) != abci.CodeTypeOK {
+			t.Fatalf("%v: not OK", err)
+		}
+	}
+	if presenceInsertCode(errors.New("presence: bad signature")) != 1 {
+		t.Fatal("a bad signature must be refused")
 	}
 }

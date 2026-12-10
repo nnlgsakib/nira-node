@@ -12,6 +12,7 @@ import (
 	"github.com/cometbft/cometbft/crypto/ed25519"
 	"github.com/cometbft/cometbft/p2p"
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/crypto"
 )
 
@@ -100,5 +101,25 @@ func TestRemoteSigner(t *testing.T) {
 	}
 	if _, err := NewRemoteSigner(ln.Addr().String(), p2p.PubKeyToID(strangerKey.PubKey()), nodeKey); err == nil {
 		t.Fatal("a signer with an unexpected ID must be refused")
+	}
+}
+
+// Same vector as contracts/test/Attack.t.sol test_dutyDigestVector.
+func TestDutyPoP(t *testing.T) {
+	op := common.HexToAddress("0x66b6FC32A97885f4A09467A60F0d6D01e496fF6a")
+	id := big.NewInt(9988992)
+	if got := hexutil.Encode(DutyDigest(id, op)); got != "0xec1a1494557fae0790fe8096a5d89a017b24855faef2c5b3405007e1a012626d" {
+		t.Fatalf("digest %s", got)
+	}
+	k, _ := crypto.GenerateKey()
+	sig, err := DutyPoP(k, id, op)
+	if err != nil || sig[64] < 27 {
+		t.Fatal(err, sig)
+	}
+	if a, err := dutyOfPoP(sig, id, op); err != nil || a != crypto.PubkeyToAddress(k.PublicKey) {
+		t.Fatal("recover", a, err)
+	}
+	if a, _ := dutyOfPoP(sig, id, common.Address{1}); a == crypto.PubkeyToAddress(k.PublicKey) {
+		t.Fatal("proof for one operator recovered the key for another")
 	}
 }

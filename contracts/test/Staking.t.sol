@@ -28,7 +28,7 @@ contract StakingTest is Base {
         vm.deal(op, Sys.BOND);
         vm.prank(op);
         vm.expectRevert(SystemStaking.ErrWrongBond.selector);
-        st.register{value: Sys.BOND - 1}(consKey(10), pop(consKey(10), "REGISTER", op), dutyAddr(10));
+        st.register{value: Sys.BOND - 1}(consKey(10), pop(consKey(10), "REGISTER", op), dutyAddr(10), dpop(DUTY0 + 10, op));
     }
 
     function test_register_C2_operatorExists() public {
@@ -36,7 +36,7 @@ contract StakingTest is Base {
         vm.deal(op, Sys.BOND);
         vm.prank(op);
         vm.expectRevert(SystemStaking.ErrOperatorExists.selector);
-        st.register{value: Sys.BOND}(consKey(10), pop(consKey(10), "REGISTER", op), dutyAddr(10));
+        st.register{value: Sys.BOND}(consKey(10), pop(consKey(10), "REGISTER", op), dutyAddr(10), dpop(DUTY0 + 10, op));
     }
 
     function test_register_C3_badKey() public {
@@ -44,7 +44,7 @@ contract StakingTest is Base {
         vm.deal(op, Sys.BOND);
         vm.prank(op);
         vm.expectRevert(SystemStaking.ErrBadKey.selector);
-        st.register{value: Sys.BOND}(bytes32(0), "", dutyAddr(10));
+        st.register{value: Sys.BOND}(bytes32(0), "", dutyAddr(10), dpop(DUTY0 + 10, op));
     }
 
     function test_register_C4_keyUsed() public {
@@ -52,7 +52,7 @@ contract StakingTest is Base {
         vm.deal(op, Sys.BOND);
         vm.prank(op);
         vm.expectRevert(SystemStaking.ErrKeyUsed.selector);
-        st.register{value: Sys.BOND}(consKey(0), pop(consKey(0), "REGISTER", op), dutyAddr(10));
+        st.register{value: Sys.BOND}(consKey(0), pop(consKey(0), "REGISTER", op), dutyAddr(10), dpop(DUTY0 + 10, op));
     }
 
     function test_register_C5_badPoP_otherOperator() public {
@@ -61,7 +61,7 @@ contract StakingTest is Base {
         vm.deal(op, Sys.BOND);
         vm.prank(op);
         vm.expectRevert(SystemStaking.ErrBadPoP.selector);
-        st.register{value: Sys.BOND}(consKey(10), pop(consKey(10), "REGISTER", opAddr(11)), dutyAddr(10));
+        st.register{value: Sys.BOND}(consKey(10), pop(consKey(10), "REGISTER", opAddr(11)), dutyAddr(10), dpop(DUTY0 + 10, op));
     }
 
     function test_register_C5_noPrecompile() public {
@@ -70,7 +70,7 @@ contract StakingTest is Base {
         vm.deal(op, Sys.BOND);
         vm.prank(op);
         vm.expectRevert(SystemStaking.ErrBadPoP.selector);
-        st.register{value: Sys.BOND}(consKey(10), pop(consKey(10), "REGISTER", op), dutyAddr(10));
+        st.register{value: Sys.BOND}(consKey(10), pop(consKey(10), "REGISTER", op), dutyAddr(10), dpop(DUTY0 + 10, op));
     }
 
     // A3: readiness comes from attestations (FINALITY -> markReady); idempotent per draw epoch
@@ -97,27 +97,36 @@ contract StakingTest is Base {
         bytes memory p = pop(consKey(10), "REGISTER", op);
         vm.startPrank(op);
         vm.expectRevert(SystemStaking.ErrBadDuty.selector);
-        st.register{value: Sys.BOND}(consKey(10), p, address(0));
+        st.register{value: Sys.BOND}(consKey(10), p, address(0), "");
         vm.expectRevert(SystemStaking.ErrBadDuty.selector);
-        st.register{value: Sys.BOND}(consKey(10), p, op); // operator key must stay off the node
+        st.register{value: Sys.BOND}(consKey(10), p, op, dpop(PK0 + 10, op)); // operator key must stay off the node
         vm.expectRevert(SystemStaking.ErrBadDuty.selector);
-        st.register{value: Sys.BOND}(consKey(10), p, dutyAddr(0)); // taken
+        st.register{value: Sys.BOND}(consKey(10), p, dutyAddr(0), dpop(DUTY0, op)); // taken
         vm.expectRevert(SystemStaking.ErrBadDuty.selector);
-        st.register{value: Sys.BOND}(consKey(10), p, opAddr(0)); // another operator
-        st.register{value: Sys.BOND}(consKey(10), p, dutyAddr(10));
+        st.register{value: Sys.BOND}(consKey(10), p, opAddr(0), dpop(PK0, op)); // another operator
+        st.register{value: Sys.BOND}(consKey(10), p, dutyAddr(10), dpop(DUTY0 + 10, op));
         uint64 id = st.idOfOperator(op);
         assertEq(st.idOfDuty(dutyAddr(10)), id);
         // rotate: old address retired at this height, still attributable for earlier heights
         vm.roll(block.number + 5);
-        st.setDuty(dutyAddr(11));
+        st.setDuty(dutyAddr(11), dpop(DUTY0 + 11, op));
         vm.stopPrank();
         assertEq(st.idOfDuty(dutyAddr(10)), 0);
         assertEq(st.idOfDuty(dutyAddr(11)), id);
         assertEq(st.dutyOf(dutyAddr(10), uint64(block.number - 1)), id);
         assertEq(st.dutyOf(dutyAddr(10), uint64(block.number)), 0);
+        assertEq(st.dutyOf(dutyAddr(11), uint64(block.number)), id);
+        assertEq(st.dutyOf(dutyAddr(11), uint64(block.number - 1)), 0); // not before it was bound
         vm.prank(opAddr(10));
         vm.expectRevert(SystemStaking.ErrBadDuty.selector);
-        st.setDuty(dutyAddr(10)); // never reused
+        st.setDuty(dutyAddr(10), dpop(DUTY0 + 10, opAddr(10))); // never reused
+        // the duty key's proof names the operator: one made for another operator does not bind
+        vm.prank(opAddr(10));
+        vm.expectRevert(SystemStaking.ErrBadDuty.selector);
+        st.setDuty(dutyAddr(12), dpop(DUTY0 + 12, opAddr(0)));
+        vm.prank(opAddr(10));
+        vm.expectRevert(SystemStaking.ErrBadDuty.selector);
+        st.setDuty(dutyAddr(12), hex"00");
     }
 
     // Duty unjail only when the bond is full (slash-free jail); otherwise the operator tops up

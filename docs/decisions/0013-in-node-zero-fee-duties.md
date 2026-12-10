@@ -33,6 +33,8 @@ Ethereum attestation gossip:
 1. **Duty key.** Each node creates `config/duty_key.json` (secp256k1) on first start, like
    `node_key.json`. It holds no funds. Its address is bound to the validator at `register` and can
    be replaced by the operator (`setDuty`). The funded operator key never touches the server.
+   Binding needs the duty key's signature over `keccak256("nira-duty-key-v1" ‖ chainId ‖ operator)`
+   (2026-12-10, docs/security/contracts-review.md F1), so nobody binds a key they do not hold.
    `_bindDuty` refuses the operator's own address, an address already used as a duty, and an
    address already used as an operator.
 2. **Duty tx.** The wire format is `Magic | validUntil | to | sig | calldata`. The signature

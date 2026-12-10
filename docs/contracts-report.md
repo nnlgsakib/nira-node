@@ -126,3 +126,8 @@ Aderyn: see "Pre-testnet checks" below.
 ## Open before audit
 - ~~Aderyn run; Halmos/symbolic check of `_uniform` and S6 caps; Slither re-run~~ — done (Pre-testnet checks).
 - Refresh the runtime hash table from the frozen audit commit.
+
+- 2026-12-10 pre-launch review (docs/security/contracts-review.md): duty-key proof of possession on
+  `register(key, pop, duty, dutyPop)` and `setDuty(duty, dutyPop)` (F1: front-running and address
+  blocking), `dutyBoundAt` (F2), `reportDoubleAttest` only for past checkpoint heights (F3). PoCs kept as
+  regressions in `test/Attack.t.sol`. **83 tests pass.**

@@ -23,7 +23,7 @@ contract Handler is Base {
         if (st.idOfOperator(op) != 0 || op.balance < Sys.BOND) return;
         bytes memory p = pop(consKey(i), "REGISTER", op);
         vm.prank(op);
-        st.register{value: Sys.BOND}(consKey(i), p, dutyAddr(i));
+        st.register{value: Sys.BOND}(consKey(i), p, dutyAddr(i), dpop(DUTY0 + i, op));
     }
 
     function h_ready(uint256 a) external {

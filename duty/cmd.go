@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"net"
 	"os"
 	"path/filepath"
@@ -41,12 +42,13 @@ func Cmd() *cobra.Command {
 			return nil
 		},
 	})
-	var operator, dutyFlag string
+	var operator, dutyFlag, dutyPopFlag, popChainID string
 	reg := &cobra.Command{
 		Use:   "register-tx",
 		Short: "Print the STAKING.register transaction for the operator wallet to sign and send (bond 100,000 NIRA)",
-		Long: `Builds register(consPubKey, proofOfPossession, dutyAddress) for this node. The operator wallet
-(cold or hardware) sends it; the node never holds operator funds. Example:
+		Long: `Builds register(consPubKey, proofOfPossession, dutyAddress, dutyProof) for this node. The operator
+wallet (cold or hardware) sends it; the node never holds operator funds. Both proofs name the
+operator, so nobody can register this node's keys under another address. Example:
   cast send <to> <data> --value 100000ether --private-key ... --rpc-url ...`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if !common.IsHexAddress(operator) {
@@ -65,24 +67,34 @@ func Cmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			op := common.HexToAddress(operator)
 			var dutyAddr common.Address
-			if dutyFlag != "" { // remote signer: the key lives on the signer host
+			var dutyPop []byte
+			if dutyFlag != "" || dutyPopFlag != "" { // remote signer: the key lives on the signer host
 				if !common.IsHexAddress(dutyFlag) {
-					return fmt.Errorf("--duty: not an address")
+					return fmt.Errorf("--duty: not an address (nirad duty address on the signer host)")
 				}
 				dutyAddr = common.HexToAddress(dutyFlag)
+				if dutyPop, err = hexutil.Decode(dutyPopFlag); err != nil {
+					return fmt.Errorf("--duty-pop: %w (nirad duty pop on the signer host)", err)
+				}
+				if got, err := dutyOfPoP(dutyPop, new(big.Int).SetUint64(evmID), op); err != nil || got != dutyAddr {
+					return fmt.Errorf("--duty-pop: not signed by %s for operator %s on this chain", dutyAddr.Hex(), op.Hex())
+				}
 			} else {
 				k, err := LoadOrCreateKey(KeyFile(home))
 				if err != nil {
 					return err
 				}
 				dutyAddr = crypto.PubkeyToAddress(k.PublicKey)
+				if dutyPop, err = DutyPoP(k, new(big.Int).SetUint64(evmID), op); err != nil {
+					return err
+				}
 			}
-			op := common.HexToAddress(operator)
 			var pk [32]byte
 			copy(pk[:], cons.Public().(ed25519.PublicKey))
 			pop := ed25519.Sign(cons, ed25519pc.PoPMessage("REGISTER", evmID, op))
-			data, err := sysabi.StakingABI.Pack("register", pk, pop, dutyAddr)
+			data, err := sysabi.StakingABI.Pack("register", pk, pop, dutyAddr, dutyPop)
 			if err != nil {
 				return err
 			}
@@ -97,7 +109,36 @@ func Cmd() *cobra.Command {
 	reg.Flags().StringVar(&operator, "operator", "", "operator address that will send the transaction (required)")
 	_ = reg.MarkFlagRequired("operator")
 	reg.Flags().StringVar(&dutyFlag, "duty", "", "duty address from `nirad duty address` on the remote signer host (default: this node's key)")
-	cmd.AddCommand(reg, signerCmd(), &cobra.Command{
+	reg.Flags().StringVar(&dutyPopFlag, "duty-pop", "", "with --duty: output of `nirad duty pop --operator <operator>` on the signer host")
+	popCmd := &cobra.Command{
+		Use:   "pop",
+		Short: "Print this duty key's proof for an operator: register-tx --duty-pop, or the explorer's duty key change",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if !common.IsHexAddress(operator) {
+				return fmt.Errorf("--operator: not an address")
+			}
+			id, err := chainIDOf(popChainID)
+			if err != nil {
+				return fmt.Errorf("--evm-chain-id: %w", err)
+			}
+			home, _ := cmd.Flags().GetString("home")
+			k, err := LoadOrCreateKey(KeyFile(home))
+			if err != nil {
+				return err
+			}
+			sig, err := DutyPoP(k, id, common.HexToAddress(operator))
+			if err != nil {
+				return err
+			}
+			fmt.Println(hexutil.Encode(sig))
+			return nil
+		},
+	}
+	popCmd.Flags().StringVar(&operator, "operator", "", "operator address the duty key will serve (required)")
+	popCmd.Flags().StringVar(&popChainID, "evm-chain-id", "", "EVM chain id (required)")
+	_ = popCmd.MarkFlagRequired("operator")
+	_ = popCmd.MarkFlagRequired("evm-chain-id")
+	cmd.AddCommand(reg, popCmd, signerCmd(), &cobra.Command{
 		Use:   "signer-id",
 		Short: "Print this signer's p2p ID (creates <home>/config/node_key.json if missing); nodes set it as duty-signer-id",
 		RunE: func(cmd *cobra.Command, _ []string) error {

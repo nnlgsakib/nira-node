@@ -38,8 +38,8 @@ duty-signer = "tcp://<signer-host>:26659"
 duty-signer-id = "<signer p2p id>"
 ```
 
-Register with the remote key: `nirad duty register-tx --operator <addr> --duty <duty address>`,
-or replace an existing duty address with `setDuty`.
+Register with the remote key: on the signer host run `nirad duty address` and `nirad duty pop --operator <addr> --evm-chain-id <id>`, then on the node `nirad duty register-tx --operator <addr> --duty <duty address> --duty-pop <proof>`,
+or replace an existing duty address with `setDuty(duty, proof)`.
 
 If the signer is unreachable, the node keeps producing blocks and retries after every block.
 Duties pause until the signer is back, so keep the outage short to avoid downtime and inactivity

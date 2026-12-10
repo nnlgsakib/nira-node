@@ -24,8 +24,8 @@ system contract.
 
 | Function | Notes |
 |---|---|
-| `register(bytes32 consPubKey, bytes pop, address duty)` payable | exactly 100,000 NIRA; see [Become a validator](../validators/become-a-validator) |
-| `setDuty(address duty)` | replace the node duty address |
+| `register(bytes32 consPubKey, bytes pop, address duty, bytes dutyPop)` payable | exactly 100,000 NIRA; `dutyPop`: the duty key's signature over `dutyDigest(operator)`; see [Become a validator](../validators/become-a-validator) |
+| `setDuty(address duty, bytes dutyPop)` | replace the node duty address (`dutyPop` from `nirad duty pop`) |
 | `rotateKey(bytes32 newKey, bytes pop)` | unseated only, with a cooldown |
 | `requestExit()` | Pending, Active or Jailed |
 | `withdraw()` | after unbonding |
@@ -51,6 +51,7 @@ system contract.
 | `idOfDuty(address)` | validator id for a current duty address |
 | `idOfConsAddr(address)` | validator id for a CometBFT consensus address |
 | `dutyOf(address signer, uint64 height)` | validator id a duty signature at `height` belongs to |
+| `dutyDigest(address operator)` | what a duty key signs to serve `operator`: `keccak256("nira-duty-key-v1" ‖ chainId ‖ operator)` |
 | `consAddr(bytes32 key)` | the CometBFT consensus address of a consensus key |
 | `activeCount()`, `lastId()` | number of Active validators; highest id assigned |
 | `readyLength(uint32)`, `readyAt(uint32, uint256)` | the ready list of a draw epoch |
@@ -113,7 +114,7 @@ struct Validator {
 | Function | Notes |
 |---|---|
 | `attest(uint64 id, uint64 h, bytes32 blockHash, bytes sig)` | duty-key EIP-712 signature; anyone may relay |
-| `reportDoubleAttest(id, h, hashA, sigA, hashB, sigB)` | anyone; slashes 100 % and tombstones |
+| `reportDoubleAttest(id, h, hashA, sigA, hashB, sigB)` | anyone; `h` a past checkpoint height; slashes 100 % and tombstones |
 | `checkpoint(uint64 h)` | `(hash, eligible, attestCount, isFinal, budget)` |
 | `lastFinalized()` | `(height, hash)` |
 | `lastFinal()` | height |

@@ -1,1200 +1,1248 @@
 [
- {
-  "type": "function",
-  "name": "activationHead",
-  "inputs": [],
-  "outputs": [
-   {
-    "name": "",
-    "type": "uint256",
-    "internalType": "uint256"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "activeCount",
-  "inputs": [],
-  "outputs": [
-   {
-    "name": "",
-    "type": "uint32",
-    "internalType": "uint32"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "applyEvidence",
-  "inputs": [
-   {
-    "name": "offenders",
-    "type": "address[]",
-    "internalType": "address[]"
-   }
-  ],
-  "outputs": [],
-  "stateMutability": "nonpayable"
- },
- {
-  "type": "function",
-  "name": "consAddr",
-  "inputs": [
-   {
-    "name": "key",
-    "type": "bytes32",
-    "internalType": "bytes32"
-   }
-  ],
-  "outputs": [
-   {
-    "name": "",
-    "type": "address",
-    "internalType": "address"
-   }
-  ],
-  "stateMutability": "pure"
- },
- {
-  "type": "function",
-  "name": "drawable",
-  "inputs": [
-   {
-    "name": "id",
-    "type": "uint64",
-    "internalType": "uint64"
-   }
-  ],
-  "outputs": [
-   {
-    "name": "",
-    "type": "bool",
-    "internalType": "bool"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "dutyOf",
-  "inputs": [
-   {
-    "name": "signer",
-    "type": "address",
-    "internalType": "address"
-   },
-   {
-    "name": "height",
-    "type": "uint64",
-    "internalType": "uint64"
-   }
-  ],
-  "outputs": [
-   {
-    "name": "id",
-    "type": "uint64",
-    "internalType": "uint64"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "dutyOwner",
-  "inputs": [
-   {
-    "name": "",
-    "type": "address",
-    "internalType": "address"
-   }
-  ],
-  "outputs": [
-   {
-    "name": "",
-    "type": "uint64",
-    "internalType": "uint64"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "dutyRetiredAt",
-  "inputs": [
-   {
-    "name": "",
-    "type": "address",
-    "internalType": "address"
-   }
-  ],
-  "outputs": [
-   {
-    "name": "",
-    "type": "uint64",
-    "internalType": "uint64"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "epochBlocks",
-  "inputs": [
-   {
-    "name": "",
-    "type": "uint32",
-    "internalType": "uint32"
-   }
-  ],
-  "outputs": [
-   {
-    "name": "",
-    "type": "uint32",
-    "internalType": "uint32"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "exitHead",
-  "inputs": [],
-  "outputs": [
-   {
-    "name": "",
-    "type": "uint256",
-    "internalType": "uint256"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "genesisRegister",
-  "inputs": [
-   {
-    "name": "ops",
-    "type": "address[]",
-    "internalType": "address[]"
-   },
-   {
-    "name": "keys",
-    "type": "bytes32[]",
-    "internalType": "bytes32[]"
-   },
-   {
-    "name": "duties",
-    "type": "address[]",
-    "internalType": "address[]"
-   }
-  ],
-  "outputs": [
-   {
-    "name": "ids",
-    "type": "uint64[]",
-    "internalType": "uint64[]"
-   }
-  ],
-  "stateMutability": "nonpayable"
- },
- {
-  "type": "function",
-  "name": "getValidator",
-  "inputs": [
-   {
-    "name": "id",
-    "type": "uint64",
-    "internalType": "uint64"
-   }
-  ],
-  "outputs": [
-   {
-    "name": "",
-    "type": "tuple",
-    "internalType": "struct Validator",
-    "components": [
-     {
-      "name": "operator",
-      "type": "address",
-      "internalType": "address"
-     },
-     {
-      "name": "status",
-      "type": "uint8",
-      "internalType": "enum Status"
-     },
-     {
-      "name": "seated",
-      "type": "bool",
-      "internalType": "bool"
-     },
-     {
-      "name": "tombstoned",
-      "type": "bool",
-      "internalType": "bool"
-     },
-     {
-      "name": "activationEpoch",
-      "type": "uint32",
-      "internalType": "uint32"
-     },
-     {
-      "name": "consPubKey",
-      "type": "bytes32",
-      "internalType": "bytes32"
-     },
-     {
-      "name": "bond",
-      "type": "uint96",
-      "internalType": "uint96"
-     },
-     {
-      "name": "activeSince",
-      "type": "uint64",
-      "internalType": "uint64"
-     },
-     {
-      "name": "jailedUntilEpoch",
-      "type": "uint32",
-      "internalType": "uint32"
-     },
-     {
-      "name": "rotationEpochPlus1",
-      "type": "uint32",
-      "internalType": "uint32"
-     },
-     {
-      "name": "readyEpoch",
-      "type": "uint32",
-      "internalType": "uint32"
-     },
-     {
-      "name": "unbondEndHeight",
-      "type": "uint64",
-      "internalType": "uint64"
-     },
-     {
-      "name": "signEpoch",
-      "type": "uint32",
-      "internalType": "uint32"
-     },
-     {
-      "name": "signCount",
-      "type": "uint32",
-      "internalType": "uint32"
-     },
-     {
-      "name": "lastSigned",
-      "type": "uint64",
-      "internalType": "uint64"
-     },
-     {
-      "name": "duty",
-      "type": "address",
-      "internalType": "address"
-     }
-    ]
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "getValidators",
-  "inputs": [
-   {
-    "name": "fromId",
-    "type": "uint64",
-    "internalType": "uint64"
-   },
-   {
-    "name": "count",
-    "type": "uint64",
-    "internalType": "uint64"
-   }
-  ],
-  "outputs": [
-   {
-    "name": "ids",
-    "type": "uint64[]",
-    "internalType": "uint64[]"
-   },
-   {
-    "name": "vals",
-    "type": "tuple[]",
-    "internalType": "struct Validator[]",
-    "components": [
-     {
-      "name": "operator",
-      "type": "address",
-      "internalType": "address"
-     },
-     {
-      "name": "status",
-      "type": "uint8",
-      "internalType": "enum Status"
-     },
-     {
-      "name": "seated",
-      "type": "bool",
-      "internalType": "bool"
-     },
-     {
-      "name": "tombstoned",
-      "type": "bool",
-      "internalType": "bool"
-     },
-     {
-      "name": "activationEpoch",
-      "type": "uint32",
-      "internalType": "uint32"
-     },
-     {
-      "name": "consPubKey",
-      "type": "bytes32",
-      "internalType": "bytes32"
-     },
-     {
-      "name": "bond",
-      "type": "uint96",
-      "internalType": "uint96"
-     },
-     {
-      "name": "activeSince",
-      "type": "uint64",
-      "internalType": "uint64"
-     },
-     {
-      "name": "jailedUntilEpoch",
-      "type": "uint32",
-      "internalType": "uint32"
-     },
-     {
-      "name": "rotationEpochPlus1",
-      "type": "uint32",
-      "internalType": "uint32"
-     },
-     {
-      "name": "readyEpoch",
-      "type": "uint32",
-      "internalType": "uint32"
-     },
-     {
-      "name": "unbondEndHeight",
-      "type": "uint64",
-      "internalType": "uint64"
-     },
-     {
-      "name": "signEpoch",
-      "type": "uint32",
-      "internalType": "uint32"
-     },
-     {
-      "name": "signCount",
-      "type": "uint32",
-      "internalType": "uint32"
-     },
-     {
-      "name": "lastSigned",
-      "type": "uint64",
-      "internalType": "uint64"
-     },
-     {
-      "name": "duty",
-      "type": "address",
-      "internalType": "address"
-     }
-    ]
-   },
-   {
-    "name": "signedNow",
-    "type": "uint32[]",
-    "internalType": "uint32[]"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "idOfConsAddr",
-  "inputs": [
-   {
-    "name": "",
-    "type": "address",
-    "internalType": "address"
-   }
-  ],
-  "outputs": [
-   {
-    "name": "",
-    "type": "uint64",
-    "internalType": "uint64"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "idOfDuty",
-  "inputs": [
-   {
-    "name": "duty",
-    "type": "address",
-    "internalType": "address"
-   }
-  ],
-  "outputs": [
-   {
-    "name": "id",
-    "type": "uint64",
-    "internalType": "uint64"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "idOfOperator",
-  "inputs": [
-   {
-    "name": "",
-    "type": "address",
-    "internalType": "address"
-   }
-  ],
-  "outputs": [
-   {
-    "name": "",
-    "type": "uint64",
-    "internalType": "uint64"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "inactivityCursor",
-  "inputs": [],
-  "outputs": [
-   {
-    "name": "",
-    "type": "uint64",
-    "internalType": "uint64"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "keyOwner",
-  "inputs": [
-   {
-    "name": "",
-    "type": "bytes32",
-    "internalType": "bytes32"
-   }
-  ],
-  "outputs": [
-   {
-    "name": "",
-    "type": "uint64",
-    "internalType": "uint64"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "keysOf",
-  "inputs": [
-   {
-    "name": "ids",
-    "type": "uint64[]",
-    "internalType": "uint64[]"
-   }
-  ],
-  "outputs": [
-   {
-    "name": "keys",
-    "type": "bytes32[]",
-    "internalType": "bytes32[]"
-   },
-   {
-    "name": "ops",
-    "type": "address[]",
-    "internalType": "address[]"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "lastAttestEpoch",
-  "inputs": [
-   {
-    "name": "",
-    "type": "uint64",
-    "internalType": "uint64"
-   }
-  ],
-  "outputs": [
-   {
-    "name": "",
-    "type": "uint32",
-    "internalType": "uint32"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "lastId",
-  "inputs": [],
-  "outputs": [
-   {
-    "name": "",
-    "type": "uint64",
-    "internalType": "uint64"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "markReady",
-  "inputs": [
-   {
-    "name": "id",
-    "type": "uint64",
-    "internalType": "uint64"
-   }
-  ],
-  "outputs": [],
-  "stateMutability": "nonpayable"
- },
- {
-  "type": "function",
-  "name": "onEpochEndStake",
-  "inputs": [
-   {
-    "name": "e",
-    "type": "uint32",
-    "internalType": "uint32"
-   },
-   {
-    "name": "fullEpochMembers",
-    "type": "uint64[]",
-    "internalType": "uint64[]"
-   }
-  ],
-  "outputs": [],
-  "stateMutability": "nonpayable"
- },
- {
-  "type": "function",
-  "name": "queueLengths",
-  "inputs": [],
-  "outputs": [
-   {
-    "name": "activations",
-    "type": "uint256",
-    "internalType": "uint256"
-   },
-   {
-    "name": "exits",
-    "type": "uint256",
-    "internalType": "uint256"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "readyAt",
-  "inputs": [
-   {
-    "name": "e",
-    "type": "uint32",
-    "internalType": "uint32"
-   },
-   {
-    "name": "i",
-    "type": "uint256",
-    "internalType": "uint256"
-   }
-  ],
-  "outputs": [
-   {
-    "name": "",
-    "type": "uint64",
-    "internalType": "uint64"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "readyLength",
-  "inputs": [
-   {
-    "name": "e",
-    "type": "uint32",
-    "internalType": "uint32"
-   }
-  ],
-  "outputs": [
-   {
-    "name": "",
-    "type": "uint256",
-    "internalType": "uint256"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "recordSigners",
-  "inputs": [
-   {
-    "name": "",
-    "type": "uint64",
-    "internalType": "uint64"
-   },
-   {
-    "name": "signers",
-    "type": "address[]",
-    "internalType": "address[]"
-   },
-   {
-    "name": "absent",
-    "type": "address[]",
-    "internalType": "address[]"
-   }
-  ],
-  "outputs": [
-   {
-    "name": "due",
-    "type": "uint64[]",
-    "internalType": "uint64[]"
-   }
-  ],
-  "stateMutability": "nonpayable"
- },
- {
-  "type": "function",
-  "name": "register",
-  "inputs": [
-   {
-    "name": "consPubKey",
-    "type": "bytes32",
-    "internalType": "bytes32"
-   },
-   {
-    "name": "pop",
-    "type": "bytes",
-    "internalType": "bytes"
-   },
-   {
-    "name": "duty",
-    "type": "address",
-    "internalType": "address"
-   }
-  ],
-  "outputs": [],
-  "stateMutability": "payable"
- },
- {
-  "type": "function",
-  "name": "reportInactive",
-  "inputs": [
-   {
-    "name": "id",
-    "type": "uint64",
-    "internalType": "uint64"
-   }
-  ],
-  "outputs": [],
-  "stateMutability": "nonpayable"
- },
- {
-  "type": "function",
-  "name": "requestExit",
-  "inputs": [],
-  "outputs": [],
-  "stateMutability": "nonpayable"
- },
- {
-  "type": "function",
-  "name": "rotateKey",
-  "inputs": [
-   {
-    "name": "newKey",
-    "type": "bytes32",
-    "internalType": "bytes32"
-   },
-   {
-    "name": "pop",
-    "type": "bytes",
-    "internalType": "bytes"
-   }
-  ],
-  "outputs": [],
-  "stateMutability": "nonpayable"
- },
- {
-  "type": "function",
-  "name": "setDuty",
-  "inputs": [
-   {
-    "name": "duty",
-    "type": "address",
-    "internalType": "address"
-   }
-  ],
-  "outputs": [],
-  "stateMutability": "nonpayable"
- },
- {
-  "type": "function",
-  "name": "setSeated",
-  "inputs": [
-   {
-    "name": "ids",
-    "type": "uint64[]",
-    "internalType": "uint64[]"
-   },
-   {
-    "name": "seated",
-    "type": "bool",
-    "internalType": "bool"
-   }
-  ],
-  "outputs": [],
-  "stateMutability": "nonpayable"
- },
- {
-  "type": "function",
-  "name": "signedIn",
-  "inputs": [
-   {
-    "name": "id",
-    "type": "uint64",
-    "internalType": "uint64"
-   },
-   {
-    "name": "e",
-    "type": "uint32",
-    "internalType": "uint32"
-   }
-  ],
-  "outputs": [
-   {
-    "name": "",
-    "type": "uint32",
-    "internalType": "uint32"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "slash",
-  "inputs": [
-   {
-    "name": "id",
-    "type": "uint64",
-    "internalType": "uint64"
-   },
-   {
-    "name": "ppm",
-    "type": "uint32",
-    "internalType": "uint32"
-   },
-   {
-    "name": "kind",
-    "type": "uint8",
-    "internalType": "enum SlashKind"
-   },
-   {
-    "name": "tombstone",
-    "type": "bool",
-    "internalType": "bool"
-   }
-  ],
-  "outputs": [],
-  "stateMutability": "nonpayable"
- },
- {
-  "type": "function",
-  "name": "statusOf",
-  "inputs": [
-   {
-    "name": "ids",
-    "type": "uint64[]",
-    "internalType": "uint64[]"
-   }
-  ],
-  "outputs": [
-   {
-    "name": "s",
-    "type": "uint8[]",
-    "internalType": "enum Status[]"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "unjail",
-  "inputs": [],
-  "outputs": [],
-  "stateMutability": "payable"
- },
- {
-  "type": "function",
-  "name": "unjailByDuty",
-  "inputs": [],
-  "outputs": [],
-  "stateMutability": "nonpayable"
- },
- {
-  "type": "function",
-  "name": "withdraw",
-  "inputs": [],
-  "outputs": [],
-  "stateMutability": "nonpayable"
- },
- {
-  "type": "event",
-  "name": "Activated",
-  "inputs": [
-   {
-    "name": "id",
-    "type": "uint64",
-    "indexed": true,
-    "internalType": "uint64"
-   }
-  ],
-  "anonymous": false
- },
- {
-  "type": "event",
-  "name": "DutyChanged",
-  "inputs": [
-   {
-    "name": "id",
-    "type": "uint64",
-    "indexed": true,
-    "internalType": "uint64"
-   },
-   {
-    "name": "duty",
-    "type": "address",
-    "indexed": false,
-    "internalType": "address"
-   }
-  ],
-  "anonymous": false
- },
- {
-  "type": "event",
-  "name": "ExitRequested",
-  "inputs": [
-   {
-    "name": "id",
-    "type": "uint64",
-    "indexed": true,
-    "internalType": "uint64"
-   },
-   {
-    "name": "epoch",
-    "type": "uint32",
-    "indexed": false,
-    "internalType": "uint32"
-   }
-  ],
-  "anonymous": false
- },
- {
-  "type": "event",
-  "name": "Jailed",
-  "inputs": [
-   {
-    "name": "id",
-    "type": "uint64",
-    "indexed": true,
-    "internalType": "uint64"
-   },
-   {
-    "name": "untilEpoch",
-    "type": "uint32",
-    "indexed": false,
-    "internalType": "uint32"
-   }
-  ],
-  "anonymous": false
- },
- {
-  "type": "event",
-  "name": "KeyRotated",
-  "inputs": [
-   {
-    "name": "id",
-    "type": "uint64",
-    "indexed": true,
-    "internalType": "uint64"
-   },
-   {
-    "name": "newKey",
-    "type": "bytes32",
-    "indexed": false,
-    "internalType": "bytes32"
-   }
-  ],
-  "anonymous": false
- },
- {
-  "type": "event",
-  "name": "Ready",
-  "inputs": [
-   {
-    "name": "id",
-    "type": "uint64",
-    "indexed": true,
-    "internalType": "uint64"
-   },
-   {
-    "name": "drawEpoch",
-    "type": "uint32",
-    "indexed": false,
-    "internalType": "uint32"
-   }
-  ],
-  "anonymous": false
- },
- {
-  "type": "event",
-  "name": "Registered",
-  "inputs": [
-   {
-    "name": "id",
-    "type": "uint64",
-    "indexed": true,
-    "internalType": "uint64"
-   },
-   {
-    "name": "operator",
-    "type": "address",
-    "indexed": true,
-    "internalType": "address"
-   },
-   {
-    "name": "consPubKey",
-    "type": "bytes32",
-    "indexed": false,
-    "internalType": "bytes32"
-   },
-   {
-    "name": "activationEpoch",
-    "type": "uint32",
-    "indexed": false,
-    "internalType": "uint32"
-   }
-  ],
-  "anonymous": false
- },
- {
-  "type": "event",
-  "name": "Slashed",
-  "inputs": [
-   {
-    "name": "id",
-    "type": "uint64",
-    "indexed": true,
-    "internalType": "uint64"
-   },
-   {
-    "name": "kind",
-    "type": "uint8",
-    "indexed": false,
-    "internalType": "enum SlashKind"
-   },
-   {
-    "name": "amount",
-    "type": "uint256",
-    "indexed": false,
-    "internalType": "uint256"
-   },
-   {
-    "name": "tombstone",
-    "type": "bool",
-    "indexed": false,
-    "internalType": "bool"
-   }
-  ],
-  "anonymous": false
- },
- {
-  "type": "event",
-  "name": "Unbonding",
-  "inputs": [
-   {
-    "name": "id",
-    "type": "uint64",
-    "indexed": true,
-    "internalType": "uint64"
-   },
-   {
-    "name": "unbondEndHeight",
-    "type": "uint64",
-    "indexed": false,
-    "internalType": "uint64"
-   }
-  ],
-  "anonymous": false
- },
- {
-  "type": "event",
-  "name": "Unjailed",
-  "inputs": [
-   {
-    "name": "id",
-    "type": "uint64",
-    "indexed": true,
-    "internalType": "uint64"
-   }
-  ],
-  "anonymous": false
- },
- {
-  "type": "event",
-  "name": "Withdrawn",
-  "inputs": [
-   {
-    "name": "id",
-    "type": "uint64",
-    "indexed": true,
-    "internalType": "uint64"
-   },
-   {
-    "name": "amount",
-    "type": "uint256",
-    "indexed": false,
-    "internalType": "uint256"
-   }
-  ],
-  "anonymous": false
- },
- {
-  "type": "error",
-  "name": "ErrBadDuty",
-  "inputs": []
- },
- {
-  "type": "error",
-  "name": "ErrBadKey",
-  "inputs": []
- },
- {
-  "type": "error",
-  "name": "ErrBadPoP",
-  "inputs": []
- },
- {
-  "type": "error",
-  "name": "ErrCannotExit",
-  "inputs": []
- },
- {
-  "type": "error",
-  "name": "ErrCannotRotate",
-  "inputs": []
- },
- {
-  "type": "error",
-  "name": "ErrCooldown",
-  "inputs": []
- },
- {
-  "type": "error",
-  "name": "ErrGenesis",
-  "inputs": []
- },
- {
-  "type": "error",
-  "name": "ErrKeyUsed",
-  "inputs": []
- },
- {
-  "type": "error",
-  "name": "ErrNotAuthorized",
-  "inputs": []
- },
- {
-  "type": "error",
-  "name": "ErrNotInactive",
-  "inputs": []
- },
- {
-  "type": "error",
-  "name": "ErrNotJailed",
-  "inputs": []
- },
- {
-  "type": "error",
-  "name": "ErrNotSystem",
-  "inputs": []
- },
- {
-  "type": "error",
-  "name": "ErrNotUnbonding",
-  "inputs": []
- },
- {
-  "type": "error",
-  "name": "ErrNotValidator",
-  "inputs": []
- },
- {
-  "type": "error",
-  "name": "ErrOperatorExists",
-  "inputs": []
- },
- {
-  "type": "error",
-  "name": "ErrSeated",
-  "inputs": []
- },
- {
-  "type": "error",
-  "name": "ErrStillJailed",
-  "inputs": []
- },
- {
-  "type": "error",
-  "name": "ErrStillUnbonding",
-  "inputs": []
- },
- {
-  "type": "error",
-  "name": "ErrTransfer",
-  "inputs": []
- },
- {
-  "type": "error",
-  "name": "ErrWrongBond",
-  "inputs": []
- },
- {
-  "type": "error",
-  "name": "ErrWrongTopUp",
-  "inputs": []
- },
- {
-  "type": "error",
-  "name": "ReentrancyGuardReentrantCall",
-  "inputs": []
- }
+  {
+    "type": "function",
+    "name": "activationHead",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "activeCount",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "applyEvidence",
+    "inputs": [
+      {
+        "name": "offenders",
+        "type": "address[]",
+        "internalType": "address[]"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "consAddr",
+    "inputs": [
+      {
+        "name": "key",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "pure"
+  },
+  {
+    "type": "function",
+    "name": "drawable",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "dutyBoundAt",
+    "inputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "dutyDigest",
+    "inputs": [
+      {
+        "name": "operator",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "dutyOf",
+    "inputs": [
+      {
+        "name": "signer",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "height",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "id",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "dutyOwner",
+    "inputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "dutyRetiredAt",
+    "inputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "epochBlocks",
+    "inputs": [
+      {
+        "name": "",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "exitHead",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "genesisRegister",
+    "inputs": [
+      {
+        "name": "ops",
+        "type": "address[]",
+        "internalType": "address[]"
+      },
+      {
+        "name": "keys",
+        "type": "bytes32[]",
+        "internalType": "bytes32[]"
+      },
+      {
+        "name": "duties",
+        "type": "address[]",
+        "internalType": "address[]"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "ids",
+        "type": "uint64[]",
+        "internalType": "uint64[]"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "getValidator",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple",
+        "internalType": "struct Validator",
+        "components": [
+          {
+            "name": "operator",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "status",
+            "type": "uint8",
+            "internalType": "enum Status"
+          },
+          {
+            "name": "seated",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "tombstoned",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "activationEpoch",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "consPubKey",
+            "type": "bytes32",
+            "internalType": "bytes32"
+          },
+          {
+            "name": "bond",
+            "type": "uint96",
+            "internalType": "uint96"
+          },
+          {
+            "name": "activeSince",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "jailedUntilEpoch",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "rotationEpochPlus1",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "readyEpoch",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "unbondEndHeight",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "signEpoch",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "signCount",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "lastSigned",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "duty",
+            "type": "address",
+            "internalType": "address"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getValidators",
+    "inputs": [
+      {
+        "name": "fromId",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "count",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "ids",
+        "type": "uint64[]",
+        "internalType": "uint64[]"
+      },
+      {
+        "name": "vals",
+        "type": "tuple[]",
+        "internalType": "struct Validator[]",
+        "components": [
+          {
+            "name": "operator",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "status",
+            "type": "uint8",
+            "internalType": "enum Status"
+          },
+          {
+            "name": "seated",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "tombstoned",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "activationEpoch",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "consPubKey",
+            "type": "bytes32",
+            "internalType": "bytes32"
+          },
+          {
+            "name": "bond",
+            "type": "uint96",
+            "internalType": "uint96"
+          },
+          {
+            "name": "activeSince",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "jailedUntilEpoch",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "rotationEpochPlus1",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "readyEpoch",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "unbondEndHeight",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "signEpoch",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "signCount",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "lastSigned",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "duty",
+            "type": "address",
+            "internalType": "address"
+          }
+        ]
+      },
+      {
+        "name": "signedNow",
+        "type": "uint32[]",
+        "internalType": "uint32[]"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "idOfConsAddr",
+    "inputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "idOfDuty",
+    "inputs": [
+      {
+        "name": "duty",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "id",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "idOfOperator",
+    "inputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "inactivityCursor",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "keyOwner",
+    "inputs": [
+      {
+        "name": "",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "keysOf",
+    "inputs": [
+      {
+        "name": "ids",
+        "type": "uint64[]",
+        "internalType": "uint64[]"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "keys",
+        "type": "bytes32[]",
+        "internalType": "bytes32[]"
+      },
+      {
+        "name": "ops",
+        "type": "address[]",
+        "internalType": "address[]"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "lastAttestEpoch",
+    "inputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "lastId",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "markReady",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "onEpochEndStake",
+    "inputs": [
+      {
+        "name": "e",
+        "type": "uint32",
+        "internalType": "uint32"
+      },
+      {
+        "name": "fullEpochMembers",
+        "type": "uint64[]",
+        "internalType": "uint64[]"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "queueLengths",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "activations",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "exits",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "readyAt",
+    "inputs": [
+      {
+        "name": "e",
+        "type": "uint32",
+        "internalType": "uint32"
+      },
+      {
+        "name": "i",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "readyLength",
+    "inputs": [
+      {
+        "name": "e",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "recordSigners",
+    "inputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "signers",
+        "type": "address[]",
+        "internalType": "address[]"
+      },
+      {
+        "name": "absent",
+        "type": "address[]",
+        "internalType": "address[]"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "due",
+        "type": "uint64[]",
+        "internalType": "uint64[]"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "register",
+    "inputs": [
+      {
+        "name": "consPubKey",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "pop",
+        "type": "bytes",
+        "internalType": "bytes"
+      },
+      {
+        "name": "duty",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "dutyPop",
+        "type": "bytes",
+        "internalType": "bytes"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "payable"
+  },
+  {
+    "type": "function",
+    "name": "reportInactive",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "requestExit",
+    "inputs": [],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "rotateKey",
+    "inputs": [
+      {
+        "name": "newKey",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "pop",
+        "type": "bytes",
+        "internalType": "bytes"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setDuty",
+    "inputs": [
+      {
+        "name": "duty",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "dutyPop",
+        "type": "bytes",
+        "internalType": "bytes"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setSeated",
+    "inputs": [
+      {
+        "name": "ids",
+        "type": "uint64[]",
+        "internalType": "uint64[]"
+      },
+      {
+        "name": "seated",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "signedIn",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "e",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "slash",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "ppm",
+        "type": "uint32",
+        "internalType": "uint32"
+      },
+      {
+        "name": "kind",
+        "type": "uint8",
+        "internalType": "enum SlashKind"
+      },
+      {
+        "name": "tombstone",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "statusOf",
+    "inputs": [
+      {
+        "name": "ids",
+        "type": "uint64[]",
+        "internalType": "uint64[]"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "s",
+        "type": "uint8[]",
+        "internalType": "enum Status[]"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "unjail",
+    "inputs": [],
+    "outputs": [],
+    "stateMutability": "payable"
+  },
+  {
+    "type": "function",
+    "name": "unjailByDuty",
+    "inputs": [],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "withdraw",
+    "inputs": [],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "event",
+    "name": "Activated",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint64",
+        "indexed": true,
+        "internalType": "uint64"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "DutyChanged",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint64",
+        "indexed": true,
+        "internalType": "uint64"
+      },
+      {
+        "name": "duty",
+        "type": "address",
+        "indexed": false,
+        "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "ExitRequested",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint64",
+        "indexed": true,
+        "internalType": "uint64"
+      },
+      {
+        "name": "epoch",
+        "type": "uint32",
+        "indexed": false,
+        "internalType": "uint32"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "Jailed",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint64",
+        "indexed": true,
+        "internalType": "uint64"
+      },
+      {
+        "name": "untilEpoch",
+        "type": "uint32",
+        "indexed": false,
+        "internalType": "uint32"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "KeyRotated",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint64",
+        "indexed": true,
+        "internalType": "uint64"
+      },
+      {
+        "name": "newKey",
+        "type": "bytes32",
+        "indexed": false,
+        "internalType": "bytes32"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "Ready",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint64",
+        "indexed": true,
+        "internalType": "uint64"
+      },
+      {
+        "name": "drawEpoch",
+        "type": "uint32",
+        "indexed": false,
+        "internalType": "uint32"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "Registered",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint64",
+        "indexed": true,
+        "internalType": "uint64"
+      },
+      {
+        "name": "operator",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "consPubKey",
+        "type": "bytes32",
+        "indexed": false,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "activationEpoch",
+        "type": "uint32",
+        "indexed": false,
+        "internalType": "uint32"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "Slashed",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint64",
+        "indexed": true,
+        "internalType": "uint64"
+      },
+      {
+        "name": "kind",
+        "type": "uint8",
+        "indexed": false,
+        "internalType": "enum SlashKind"
+      },
+      {
+        "name": "amount",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "tombstone",
+        "type": "bool",
+        "indexed": false,
+        "internalType": "bool"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "Unbonding",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint64",
+        "indexed": true,
+        "internalType": "uint64"
+      },
+      {
+        "name": "unbondEndHeight",
+        "type": "uint64",
+        "indexed": false,
+        "internalType": "uint64"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "Unjailed",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint64",
+        "indexed": true,
+        "internalType": "uint64"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "Withdrawn",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint64",
+        "indexed": true,
+        "internalType": "uint64"
+      },
+      {
+        "name": "amount",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "error",
+    "name": "ErrBadDuty",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ErrBadKey",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ErrBadPoP",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ErrCannotExit",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ErrCannotRotate",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ErrCooldown",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ErrGenesis",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ErrKeyUsed",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ErrNotAuthorized",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ErrNotInactive",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ErrNotJailed",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ErrNotSystem",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ErrNotUnbonding",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ErrNotValidator",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ErrOperatorExists",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ErrSeated",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ErrStillJailed",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ErrStillUnbonding",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ErrTransfer",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ErrWrongBond",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ErrWrongTopUp",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ReentrancyGuardReentrantCall",
+    "inputs": []
+  }
 ]

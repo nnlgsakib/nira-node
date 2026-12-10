@@ -10,7 +10,8 @@ title: nirad CLI
 | `nirad init <moniker> --chain-id <id>` | create a home; derives the EVM chain id |
 | `nirad start` | run the node (consensus, EVM, APIs and validator duties) |
 | `nirad duty address` | print the node's duty address (creates `config/duty_key.json`) |
-| `nirad duty register-tx --operator <addr> [--duty <addr>]` | print the `STAKING.register` transaction for the operator wallet (`--duty`: key held by a remote signer) |
+| `nirad duty register-tx --operator <addr> [--duty <addr> --duty-pop <hex>]` | print the `STAKING.register` transaction for the operator wallet (`--duty`, `--duty-pop`: key held by a remote signer) |
+| `nirad duty pop --operator <addr> --evm-chain-id <id>` | print this duty key's proof for an operator (`register-tx --duty-pop`, or `setDuty`) |
 | `nirad duty signer --evm-chain-id <n> --allow <node-ids> [--listen tcp://0.0.0.0:26659]` | run a [remote duty signer](../validators/remote-signer) |
 | `nirad duty signer-id` | print the signer's p2p ID (nodes set it as `duty-signer-id`) |
 | `nirad recovery prepare <exported.json> --halt-height H [-o out] --home <home>` | turn an export into a [recovery genesis](../validators/halt-recovery); run on the stopped node (reads block H from its block store) |

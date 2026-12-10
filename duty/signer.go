@@ -201,3 +201,33 @@ func NewSigner(home, addr, id string, chainID *big.Int) (Signer, error) {
 	}
 	return &LocalSigner{Key: k, ChainID: chainID, Guard: g}, nil
 }
+
+// DutyDigest is STAKING.dutyDigest(operator): keccak256("nira-duty-key-v1" ‖ chainId (32) ‖ operator).
+// A duty key signs it to agree to serve that operator's validator (register, setDuty).
+func DutyDigest(chainID *big.Int, operator common.Address) []byte {
+	return crypto.Keccak256([]byte("nira-duty-key-v1"), common.BigToHash(chainID).Bytes(), operator.Bytes())
+}
+
+// DutyPoP signs DutyDigest: 65 bytes, v ∈ {27,28} as the contract's ECDSA.recover expects.
+func DutyPoP(key *ecdsa.PrivateKey, chainID *big.Int, operator common.Address) ([]byte, error) {
+	sig, err := crypto.Sign(DutyDigest(chainID, operator), key)
+	if err != nil {
+		return nil, err
+	}
+	sig[64] += 27
+	return sig, nil
+}
+
+// dutyOfPoP is the duty address that made a DutyPoP for operator.
+func dutyOfPoP(sig []byte, chainID *big.Int, operator common.Address) (common.Address, error) {
+	if len(sig) != 65 || (sig[64] != 27 && sig[64] != 28) {
+		return common.Address{}, fmt.Errorf("bad signature")
+	}
+	s := append([]byte{}, sig...)
+	s[64] -= 27
+	pub, err := crypto.SigToPub(DutyDigest(chainID, operator), s)
+	if err != nil {
+		return common.Address{}, err
+	}
+	return crypto.PubkeyToAddress(*pub), nil
+}

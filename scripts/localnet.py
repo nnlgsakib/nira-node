@@ -273,6 +273,11 @@ if a.docker:
         + "  prometheus:\n    image: prom/prometheus:v3.5.0\n    volumes: [\"./prometheus.yml:/etc/prometheus/prometheus.yml:ro\"]\n    ports: [\"9090:9090\"]\n"
         + (blockscout(a) if a.explorer else "")
         + "volumes:\n" + "".join(f"  node{i}:\n" for i in range(a.nodes)) + ("  blockscout-db:\n" if a.explorer else ""))
+    # The homes are seeds that each node container (uid 10001) copies into its volume: readable by
+    # all, also when this script ran as root in the nira-gen image. Throwaway test keys only.
+    for d, _, fs in os.walk(a.out):
+        for p in [d] + [os.path.join(d, f) for f in fs]:
+            os.chmod(p, os.stat(p).st_mode | 0o444 | (0o111 if os.path.isdir(p) else 0))
 
 print(json.dumps({"chain_id": a.chain_id, "profile": a.profile, "nodes": a.nodes, "genesis_validators": K, "admin": admin,
                   "operators": ops, "duties": duties}, indent=1))

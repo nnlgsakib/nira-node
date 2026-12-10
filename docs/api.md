@@ -68,7 +68,8 @@ Duty txs run in BeginBlock; failures log `duty failed` (module `nira`, debug).
 | Command | Does |
 |---|---|
 | `nirad duty address` | prints the node's duty address (creates `config/duty_key.json`, mode 0600, on first use) |
-| `nirad duty register-tx --operator <addr>` | prints `{to, value, data}` for `STAKING.register(consKey, PoP, duty)`; the operator wallet signs and sends it |
+| `nirad duty register-tx --operator <addr>` | prints `{to, value, data}` for `STAKING.register(consKey, PoP, duty, dutyPoP)`; the operator wallet signs and sends it |
+| `nirad duty pop --operator <addr> --evm-chain-id <id>` | the duty key's proof for an operator (remote signer host; `register-tx --duty-pop`, `setDuty`) |
 
 ## Prometheus metrics (`:26660/metrics`)
 | Metric | Type | Meaning / alert idea |
