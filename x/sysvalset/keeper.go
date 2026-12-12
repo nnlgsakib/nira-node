@@ -15,6 +15,8 @@ import (
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
+	"github.com/ethereum/go-ethereum/core"
+	"github.com/ethereum/go-ethereum/core/tracing"
 
 	"cosmossdk.io/core/store"
 	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
@@ -32,6 +34,7 @@ import (
 type EVMKeeper interface {
 	statedb.Keeper
 	CallEVMWithData(ctx sdk.Context, stateDB *statedb.StateDB, from common.Address, contract *common.Address, data []byte, commit bool, callFromPrecompile bool, gasCap *big.Int) (*evmtypes.MsgEthereumTxResponse, error)
+	ApplyMessage(ctx sdk.Context, stateDB *statedb.StateDB, msg core.Message, tracingHooks *tracing.Hooks, commit, callFromPrecompile, internal bool) (*evmtypes.MsgEthereumTxResponse, error)
 }
 
 type AccountKeeper interface {
@@ -186,7 +189,7 @@ func (k *Keeper) systemCall(ctx sdk.Context, p Params, to string, gas uint64, ch
 		}
 	}()
 	contract := common.HexToAddress(to)
-	res, err = k.evm.CallEVMWithData(cctx, statedb.New(cctx, k.evm, statedb.NewEmptyTxConfig()), common.HexToAddress(p.SystemCaller), &contract, data, true, false, new(big.Int).SetUint64(gas))
+	res, calls, err := k.callEVM(cctx, common.HexToAddress(p.SystemCaller), &contract, data, gas)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", method, err)
 	}
@@ -202,7 +205,7 @@ func (k *Keeper) systemCall(ctx sdk.Context, p Params, to string, gas uint64, ch
 	logs := evmtypes.LogsToEthereum(res.Logs)
 	observeLogs(ctx, "system:"+method, logs)
 	if len(logs) > 0 { // calls without events (recordSigners every block) are not shown
-		emitSystemTx(ctx, common.HexToAddress(p.SystemCaller), contract, data, res.GasUsed, logs)
+		emitSystemTx(ctx, common.HexToAddress(p.SystemCaller), contract, data, res.GasUsed, logs, calls)
 	}
 	return res, nil
 }
@@ -310,7 +313,7 @@ func (k *Keeper) RunDuty(ctx sdk.Context, p Params, d *duty.Duty, commit bool) (
 	if acc := sdk.AccAddress(d.Signer.Bytes()); k.accounts.GetAccount(cctx, acc) == nil {
 		k.accounts.SetAccount(cctx, k.accounts.NewAccountWithAddress(cctx, acc)) // x/vm reads its nonce
 	}
-	res, err = k.evm.CallEVMWithData(cctx, statedb.New(cctx, k.evm, statedb.NewEmptyTxConfig()), d.Signer, &d.To, d.Data, true, false, big.NewInt(duty.Gas))
+	res, calls, err := k.callEVM(cctx, d.Signer, &d.To, d.Data, duty.Gas)
 	if err != nil {
 		return err
 	}
@@ -318,7 +321,7 @@ func (k *Keeper) RunDuty(ctx sdk.Context, p Params, d *duty.Duty, commit bool) (
 		write()
 		logs := evmtypes.LogsToEthereum(res.Logs)
 		observeLogs(ctx, "duty:"+d.Signer.Hex(), logs)
-		emitSystemTx(ctx, d.Signer, d.To, d.Data, res.GasUsed, logs)
+		emitSystemTx(ctx, d.Signer, d.To, d.Data, res.GasUsed, logs, calls)
 	}
 	return nil
 }

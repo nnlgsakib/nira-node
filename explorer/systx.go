@@ -614,8 +614,9 @@ func matchLog(l *ethtypes.Log, crit filters.FilterCriteria) bool {
 
 // ------------------------------------------------------------------ debug
 
-// SysDebugAPI: traces of system transactions are one call frame (callTracer format); they were
-// not run under a tracer, so no inner calls are shown. Other tracers: not traceable.
+// SysDebugAPI: traces of system transactions are one call frame (callTracer format) with the inner
+// calls that moved value (recorded by the node that executed the block; blocks executed by older
+// binaries have none). Other tracers: not traceable.
 type SysDebugAPI struct{ *sysTxs }
 
 var errSysTrace = errors.New("system transaction: only callTracer is supported")
@@ -623,8 +624,17 @@ var errSysTrace = errors.New("system transaction: only callTracer is supported")
 func callTracer(c *rpctypes.TraceConfig) bool { return c != nil && c.Tracer == "callTracer" }
 
 func sysFrame(t sysabi.SystemTx) map[string]interface{} {
-	return map[string]interface{}{"type": "CALL", "from": t.From, "to": t.To, "input": t.Input, "output": "0x",
+	f := map[string]interface{}{"type": "CALL", "from": t.From, "to": t.To, "input": t.Input, "output": "0x",
 		"gas": t.GasUsed, "gasUsed": t.GasUsed, "value": "0x0"}
+	if len(t.Calls) > 0 {
+		calls := make([]map[string]interface{}, len(t.Calls))
+		for i, c := range t.Calls {
+			calls[i] = map[string]interface{}{"type": c.Type, "from": c.From, "to": c.To, "value": c.Value, "input": "0x", "output": "0x",
+				"gas": c.Gas, "gasUsed": hexutil.Uint64(0)}
+		}
+		f["calls"] = calls
+	}
+	return f
 }
 
 func (a *SysDebugAPI) TraceTransaction(ctx context.Context, h common.Hash, c *rpctypes.TraceConfig) (interface{}, error) {

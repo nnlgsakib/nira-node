@@ -210,8 +210,8 @@ func logBlock(ctx sdk.Context, p Params, committee int) {
 
 // emitSystemTx records a consensus-level EVM call as a FinalizeBlock event for JSON-RPC
 // (sysabi.SystemTx). Events are not part of the app hash: this changes no state.
-func emitSystemTx(ctx sdk.Context, from, to common.Address, input []byte, gasUsed uint64, logs []*ethtypes.Log) {
-	tx := sysabi.SystemTx{From: from, To: to, Input: input, GasUsed: hexutil.Uint64(gasUsed), Logs: make([]sysabi.SystemLog, len(logs))}
+func emitSystemTx(ctx sdk.Context, from, to common.Address, input []byte, gasUsed uint64, logs []*ethtypes.Log, calls []sysabi.SystemCall) {
+	tx := sysabi.SystemTx{From: from, To: to, Input: input, GasUsed: hexutil.Uint64(gasUsed), Logs: make([]sysabi.SystemLog, len(logs)), Calls: calls}
 	for i, l := range logs {
 		tx.Logs[i] = sysabi.SystemLog{Address: l.Address, Topics: l.Topics, Data: l.Data}
 	}

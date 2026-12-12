@@ -98,6 +98,16 @@ type SystemTx struct {
 	Input   hexutil.Bytes  `json:"input"`
 	GasUsed hexutil.Uint64 `json:"gasUsed"`
 	Logs    []SystemLog    `json:"logs"`
+	Calls   []SystemCall   `json:"calls,omitempty"` // inner calls that moved value (not reverted)
+}
+
+// SystemCall: one value-moving inner call of a system transaction (callTracer frame fields).
+type SystemCall struct {
+	Type  string         `json:"type"`
+	From  common.Address `json:"from"`
+	To    common.Address `json:"to"`
+	Value *hexutil.Big   `json:"value"`
+	Gas   hexutil.Uint64 `json:"gas"`
 }
 
 type SystemLog struct {
