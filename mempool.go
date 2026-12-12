@@ -57,7 +57,7 @@ func (app *NiraApp) configureEVMMempool(appOpts servertypes.AppOptions, logger l
 	app.EVMMempool = mempool
 
 	// create ABCI handlers
-	proposalHandler := baseapp.NewDefaultProposalHandler(mempool, NewNoCheckProposalTxVerifier(app.BaseApp))
+	proposalHandler := baseapp.NewDefaultProposalHandler(mempool, app.BaseApp)
 
 	insertTxHandler := mempool.NewInsertTxHandler(app.TxDecode)
 	reapTxsHandler := mempool.NewReapTxsHandler()

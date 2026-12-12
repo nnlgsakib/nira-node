@@ -55,14 +55,14 @@ Detail: docs/spec/architecture.md
 - Trust assumptions: < 1/3 of all pool bonds Byzantine for full finality (T1); > 2/3 of committee online for liveness, with pool-signed recovery if not (T2); < 1/3 of committee Byzantine for fast finality (T3); randomness seed unbiasable beyond 1 bit per withheld reveal (T4)
 
 ## Stack
-- Framework + versions: cosmos/evm v0.7.4 (`evmd` base), cosmos-sdk v0.54.3, cometbft v0.39.3, go 1.25.x, cosmos/go-ethereum v1.17.2-cosmos-0 (verified 2026-12-04)
+- Framework + versions: cosmos/evm v0.7.5 (`evmd` base), cosmos-sdk v0.54.5, cometbft v0.39.4, go 1.26.x, cosmos/go-ethereum v1.17.2-cosmos-0 (verified 2026-12-12; v0.7.5 is the newest cosmos/evm, SDK v0.55 not supported by it yet)
 - Adapter skill: stack-cosmos-evm (verified on v0.6.0/Ignite — v0.7.4 wiring gap, Q16)
 - Decision: [ADR-0009](docs/decisions/0009-stack-cosmos-evm.md), [ADR-0010](docs/decisions/0010-sysvalset-module-replaces-staking.md)
 - Modules: auth, bank, consensus, upgrade, vm, feemarket, **sysvalset** (new). Removed: staking, distribution, slashing, mint, gov, evidence, erc20, IBC
 
 | Component | Surface | Location | ADR |
 |---|---|---|---|
-| CONS | client (engine config) | CometBFT v0.39.3, genesis consensus params | ADR-0009 |
+| CONS | client (engine config) | CometBFT v0.39.4, genesis consensus params | ADR-0009 |
 | BRIDGE | native module | `x/sysvalset` (Begin/EndBlock system calls, validator updates, fee sweep, ante allowlist) | ADR-0010 |
 | STAKE | system contract | `SystemStaking.sol` (genesis predeploy) | ADR-0002 |
 | COMM | system contract | `SystemCommittee.sol` | ADR-0002 |
@@ -119,7 +119,7 @@ Registries: [parameters](docs/spec/parameters.md) (37) · [invariants](docs/spec
 - [ ] Q9 Genesis validator set (from admin allocation) (blocking: no, ops-launch)
 - [ ] Q10 Team: Go + Solidity (assumed); timeline, audit budget still open (blocking: no)
 - [x] Q11 Admin allocation in one admin address, distributed later by the admin (user, ADR-0012)
-- [x] Q12 EVM fork: Prague (cosmos/evm v0.7.4 default, Osaka off); contracts compiled for prague. Osaka later via a scheduled fork (`upgrades.go`)
+- [x] Q12 EVM fork: Osaka since cosmos/evm v0.7.5 (its default chain config, security release); system contracts compiled for prague run unchanged (no MODEXP/P256 use). Testnet switches at a halt height (docs/operations/upgrades.md)
 - [x] Q13 Min base fee 1 gwei: feemarket `min_gas_price` in genesis defaults (`genesis.go`)
 - [x] Q14 ed25519-verify precompile @0x…0E25 built (`precompiles/ed25519`, active via genesis `active_static_precompiles`)
 - [x] Q15 Operator-key rotation: not needed on the server; the node uses a separate duty key, replaceable with `setDuty` (ADR-0013)

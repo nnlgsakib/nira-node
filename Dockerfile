@@ -1,7 +1,7 @@
 # Nira Chain node image: `nirad` (node + validator agent). Build from the repo root:
 #   docker build -t nirachain/nirad:dev .
 # cosmos/evm requires cgo (secp256k1); runtime is glibc (debian bookworm).
-FROM golang:1.25-bookworm AS build
+FROM golang:1.26-bookworm AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download

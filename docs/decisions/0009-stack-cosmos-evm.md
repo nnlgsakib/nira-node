@@ -67,3 +67,6 @@ If (1) fails, fallback: keep x/staking compiled in but with no validators and ou
 
 ## Revisit when
 Spike step 1 fails; or cosmos/evm ships a release pinned to SDK v0.55 / CometBFT v0.40 before testnet (consider moving up then).
+
+## Update 2026-12-12
+Moved to cosmos/evm v0.7.5 (security release, state-breaking), cosmos-sdk v0.54.5, CometBFT v0.39.4, Go 1.26. v0.7.5 turns on Osaka in its default chain config and removes `NoCheckProposalTxVerifier`: proposals now run the ante handler on every tx. Existing networks switch at a halt height ([upgrades runbook](../operations/upgrades.md)).

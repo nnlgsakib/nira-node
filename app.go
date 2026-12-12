@@ -258,7 +258,7 @@ func NewNiraApp(
 	// Standard Ethereum precompiles (ecrecover, sha256, ...). cosmos/evm resolves them through this
 	// map: without it any call to 0x01..0x11 panics. Cosmos precompiles stay off (ADR-0010).
 	// Plus Nira's ed25519 verify at 0x…0E25 (Q14), activated by genesis params.active_static_precompiles.
-	precompiles := maps.Clone(corevm.PrecompiledContractsPrague)
+	precompiles := maps.Clone(corevm.PrecompiledContractsOsaka)
 	precompiles[ed25519pc.Address] = ed25519pc.Precompile{}
 	app.EVMKeeper.WithStaticPrecompiles(precompiles)
 	// Observe system-contract events from user txs (logs/metrics only, never reverts a tx).
