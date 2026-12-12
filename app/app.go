@@ -1,4 +1,4 @@
-package nira
+package app
 
 import (
 	"encoding/json"
@@ -8,6 +8,7 @@ import (
 	"math/big"
 	"os"
 	goruntime "runtime"
+	"time"
 
 	"github.com/ethereum/go-ethereum/common"
 	corevm "github.com/ethereum/go-ethereum/core/vm"
@@ -255,9 +256,16 @@ func NewNiraApp(
 		evmChainID,
 		tracer,
 	)
+	// Nira's pinned EVM fork schedule replaces the library default the keeper just installed.
+	if err := evmconfig.SetEVMChainConfig(evmChainID); err != nil {
+		panic(err)
+	}
+	logger.Info("EVM rules", "module", "nira", "fork", evmtypes.GetEthChainConfig().LatestFork(uint64(time.Now().Unix())).String())
 	// Standard Ethereum precompiles (ecrecover, sha256, ...). cosmos/evm resolves them through this
 	// map: without it any call to 0x01..0x11 panics. Cosmos precompiles stay off (ADR-0010).
 	// Plus Nira's ed25519 verify at 0x…0E25 (Q14), activated by genesis params.active_static_precompiles.
+	// ponytail: one fixed set (Osaka, on since genesis); pick it by the active fork once a later
+	// fork is scheduled at a future time and changes precompiles.
 	precompiles := maps.Clone(corevm.PrecompiledContractsOsaka)
 	precompiles[ed25519pc.Address] = ed25519pc.Precompile{}
 	app.EVMKeeper.WithStaticPrecompiles(precompiles)

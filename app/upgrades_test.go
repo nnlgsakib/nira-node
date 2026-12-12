@@ -1,4 +1,4 @@
-package nira
+package app
 
 import (
 	"testing"
@@ -32,5 +32,16 @@ func TestForks(t *testing.T) {
 	}
 	if len(ran) != 1 || ran[5] != 1 {
 		t.Fatalf("fork must run exactly once at its height, ran %v", ran)
+	}
+}
+
+func TestUpgrades(t *testing.T) {
+	for _, bad := range [][]Upgrade{{{Name: ""}}, {{Name: "a"}, {Name: "a"}}} {
+		if validateUpgrades(bad) == nil {
+			t.Fatalf("invalid upgrades accepted: %+v", bad)
+		}
+	}
+	if err := validateUpgrades([]Upgrade{{Name: "a"}, {Name: "b"}}); err != nil {
+		t.Fatal(err)
 	}
 }

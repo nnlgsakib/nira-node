@@ -21,7 +21,7 @@ import (
 	cosmosevmserver "github.com/cosmos/evm/server"
 	srvflags "github.com/cosmos/evm/server/flags"
 	"github.com/cosmos/evm/utils"
-	"nira"
+	nira "nira/app"
 	"nira/config"
 	"nira/duty"
 	"nira/x/sysvalset"

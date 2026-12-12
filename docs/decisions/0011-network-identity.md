@@ -16,7 +16,7 @@
 
 The Cosmos chain id embeds the EVM chain id (`nira_<evm id>-<revision>`). `nirad init --chain-id`
 writes the matching `evm-chain-id` to app.toml, and the node refuses to start if they differ
-(`app.go`), so a node can never sign or accept transactions for the wrong network.
+(`app/app.go`), so a node can never sign or accept transactions for the wrong network.
 
 Contract parameters per network: mainnet and testnet use `contracts/src/params/mainnet`
 (committee 100, epoch 1,800 blocks); the devnet uses `contracts/src/params/devnet` (committee 7,

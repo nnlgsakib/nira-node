@@ -10,7 +10,7 @@ Nira has no on-chain governance and no admin key. Rule changes ship as **forks c
 
 ## How a fork works
 
-Each release lists its forks in `upgrades.go`:
+Each release lists its forks in `app/upgrades.go`:
 
 ```go
 var Forks = []Fork{
@@ -38,8 +38,57 @@ var Forks = []Fork{
 If more than 1/3 of the committee is still on the old binary at the fork height, the chain halts
 until they upgrade.
 
-## Planned restarts
+## EVM rules
 
-For changes that cannot be applied in place (a new store layout, a Cosmos SDK major version),
-stop all nodes at an agreed height with `halt-height` in `app.toml`, `nirad export`, and restart
-from the exported genesis. A restart from export keeps the exported validator set.
+Which Ethereum fork rules the EVM runs (Shanghai, Cancun, Prague, Osaka, …) is pinned in the
+binary (`config/evm.go`), not taken from library defaults, so updating a dependency never changes
+EVM rules by itself. Like Ethereum, post-merge EVM forks switch by **block time**: a new EVM fork
+is released with an announced time per network, and works like the forks above. Every Nira network
+runs **Osaka** (P256VERIFY at `0x100`, CLZ, 16.7M gas cap per transaction) since v0.3.0. The node
+logs the active one at startup: `EVM rules fork=Osaka`.
+
+## Upgrades announced on chain
+
+Some changes cannot be gated by height inside one binary (a new Cosmos SDK or cosmos/evm version):
+every node must switch binary at the same block. For these, a release first ships a fork that
+writes an **upgrade plan** (name and height) into the chain state. Every node then knows the
+height, with nothing to configure:
+
+1. Install the release that carries the plan before the fork height, as for any fork.
+2. At the plan height every node stops by itself and logs
+   `UPGRADE "<name>" NEEDED at height: <H>: <info>`. It also writes `data/upgrade-info.json`.
+   This is the planned stop, not a crash.
+3. Install the binary of the upgrade `<name>` and start. It applies the upgrade and continues.
+   The chain resumes once more than 2/3 of the committee is back.
+
+Starting the new binary *before* the plan height fails on purpose
+(`BINARY UPDATED BEFORE TRIGGER`): keep the current binary until the stop.
+
+### Automatic switch with Cosmovisor
+
+[Cosmovisor](https://docs.cosmos.network/main/build/tooling/cosmovisor) restarts `nirad` with the
+next binary as soon as the node stops for a plan, so nobody has to be awake at the plan height.
+
+```bash
+go install cosmossdk.io/tools/cosmovisor/cmd/cosmovisor@latest
+export DAEMON_NAME=nirad DAEMON_HOME=$HOME/.nirad DAEMON_RESTART_AFTER_UPGRADE=true
+cosmovisor init /usr/local/bin/nirad                    # current binary
+cosmovisor add-upgrade <name> /path/to/new/nirad        # stage the next one when it is announced
+cosmovisor run start --home $DAEMON_HOME                # instead of: nirad start
+```
+
+Cosmovisor keeps every binary under `$DAEMON_HOME/cosmovisor/` (`genesis/bin`,
+`upgrades/<name>/bin`, `current` → active). Set `UNSAFE_SKIP_BACKUP=true` to skip its data backup
+before switching (fast, but restore from a snapshot if the upgrade goes wrong). With
+`DAEMON_ALLOW_DOWNLOAD_BINARIES=true` it downloads the binary from the plan's info, checksum
+verified, when the release publishes one.
+
+## Emergency switch at a halt height
+
+Urgent fixes that cannot wait for a plan: every operator sets `halt-height = H` in `app.toml`
+and restarts. At `H` the node logs `halt per configuration height H` and `CONSENSUS FAILURE`,
+stops making blocks (block `H` is not committed) and keeps running. Stop it, install the new
+binary, set `halt-height = 0`, start: the new binary executes block `H`.
+
+A node that syncs from genesis later replays each old binary up to its switch height (Cosmovisor
+does it from its `upgrades/` folder), or starts from a snapshot taken after the last switch.

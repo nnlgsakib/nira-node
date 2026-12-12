@@ -43,7 +43,7 @@
 | Inactivity jail + duty unjail | localnet.md §Gap-closing run |
 | Double-attest guard in the signer, remote signer authentication | `duty/signer_test.go` |
 | Duty spam: per-signer and per-block caps | `duty/adversarial_test.go` |
-| Fork schedule validation | `upgrades_test.go` |
+| Fork schedule validation | `app/upgrades_test.go` |
 | Static analysis | Slither re-run, Aderyn 0.6.8, forge lint — all findings triaged, no open item; Halmos proofs of the committee caps — contracts-report.md |
 | Soak: devnet 2 h 16 m / 112 epochs; mainnet profile 3 h 4 m, 1.08 M tx, 9 restarts, 0 rejected, supply exact | localnet.md |
 

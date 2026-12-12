@@ -1,4 +1,4 @@
-package nira
+package app
 
 import (
 	"crypto/ecdsa"

@@ -19,7 +19,7 @@ One-page summary: [OVERVIEW.md](OVERVIEW.md). Explorer: [nira-explorer](https://
 ## Build
 
 ```bash
-go build -o nirad ./cmd/nirad        # Go 1.25+, cgo
+go build -o nirad ./cmd/nirad        # Go 1.26+, cgo
 docker build -t nirachain/nirad:dev .
 ```
 
@@ -35,7 +35,11 @@ cd localnet && docker compose up -d
 
 | Path | Contents |
 |---|---|
-| `cmd/`, `x/`, `duty/`, `explorer/`, `precompiles/` | node (`nirad`) |
+| `app/` | app wiring: modules, ante, mempool, forks and upgrades, genesis defaults, export, recovery |
+| `cmd/nirad/` | the `nirad` command |
+| `x/sysvalset/` | native module: system contracts <-> consensus (validator set, system calls, fee sweep) |
+| `duty/`, `explorer/`, `precompiles/`, `sysabi/`, `config/` | validator duties, explorer API, ed25519 precompile, system-contract ABI, network and EVM config |
+| `deploy/` | Kubernetes deployment |
 | `contracts/` | system contracts (Foundry) |
 | `scripts/` | localnet generator, ABI sync |
 | `docs/` | specs and design decisions |

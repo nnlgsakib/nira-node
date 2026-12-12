@@ -6,7 +6,7 @@ import (
 
 	svrcmd "github.com/cosmos/cosmos-sdk/server/cmd"
 	sdk "github.com/cosmos/cosmos-sdk/types"
-	"nira"
+	nira "nira/app"
 	"nira/cmd/nirad/cmd"
 	"nira/config"
 )

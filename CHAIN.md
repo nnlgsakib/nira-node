@@ -86,7 +86,7 @@ Detail: docs/spec/architecture.md
 | Consensus config (CONS) | protocol-consensus | [consensus.md](docs/spec/consensus.md) | built | 10-node Docker localnet: rotation, jail/unjail, finality ([record](docs/deployments/localnet.md)) |
 | Explorer API + monitoring | — | [api.md](docs/api.md) | built | `/nira/v1/*`, `nira_*`, `nira` logs, Prometheus `nira_*`; 1,850 req/s on localnet |
 | Validator duties (in node) | protocol-consensus | [ADR-0013](docs/decisions/0013-in-node-zero-fee-duties.md) | built | `duty` + `x/sysvalset` BeginBlock: zero-fee duty txs for attest/commit/reveal/unjailByDuty; replaces `nirad agent` |
-| EVM execution & RPC (EXEC) | protocol-state-execution | [execution.md](docs/spec/execution.md) | built | `app.go`, eth-only ante, ed25519 precompile (Q14), explorer API; eth `finalized` = CometBFT commit, pool finality via `nira_lastFinalized` |
+| EVM execution & RPC (EXEC) | protocol-state-execution | [execution.md](docs/spec/execution.md) | built | `app/app.go`, eth-only ante, ed25519 precompile (Q14), explorer API; eth `finalized` = CometBFT commit, pool finality via `nira_lastFinalized` |
 
 Registries: [parameters](docs/spec/parameters.md) (37) · [invariants](docs/spec/invariants.md) (43) · [glossary](docs/spec/glossary.md)
 
@@ -119,14 +119,14 @@ Registries: [parameters](docs/spec/parameters.md) (37) · [invariants](docs/spec
 - [ ] Q9 Genesis validator set (from admin allocation) (blocking: no, ops-launch)
 - [ ] Q10 Team: Go + Solidity (assumed); timeline, audit budget still open (blocking: no)
 - [x] Q11 Admin allocation in one admin address, distributed later by the admin (user, ADR-0012)
-- [x] Q12 EVM fork: Osaka since cosmos/evm v0.7.5 (its default chain config, security release); system contracts compiled for prague run unchanged (no MODEXP/P256 use). Testnet switches at a halt height (docs/operations/upgrades.md)
-- [x] Q13 Min base fee 1 gwei: feemarket `min_gas_price` in genesis defaults (`genesis.go`)
+- [x] Q12 EVM fork: Osaka since cosmos/evm v0.7.5 (its default chain config, security release); system contracts compiled for prague run unchanged (no MODEXP/P256 use). Testnet switched at halt height 59973. Fork schedule pinned in `config/evm.go` (library defaults cannot change EVM rules; `TestEVMChainConfigPinned`). Binary switches: on-chain plan via `SchedulePlan` fork + `Upgrades` handlers, Cosmovisor-compatible (docs/operations/upgrades.md)
+- [x] Q13 Min base fee 1 gwei: feemarket `min_gas_price` in genesis defaults (`app/genesis.go`)
 - [x] Q14 ed25519-verify precompile @0x…0E25 built (`precompiles/ed25519`, active via genesis `active_static_precompiles`)
 - [x] Q15 Operator-key rotation: not needed on the server; the node uses a separate duty key, replaceable with `setDuty` (ADR-0013)
 - [x] Q17 Remote signer for the duty key: `nirad duty signer` over SecretConnection, IDs pinned both ways, guard on the signer (`duty/remote.go`); local key guarded by `data/duty_sign_state.json`. HSM/KMS backend still open
 - [x] Q18 Inactivity rule: no attestation for 2 full epochs while a checkpoint finalized ⇒ jail, 0% (STAKE S1b, `reportInactive`); verified on localnet
 - [ ] Q16 stack-cosmos-evm adapter verified on v0.6.0; refresh for v0.7.4 via build-stack-adapter (blocking: no)
-- [x] Q19 Upgrade trigger without x/gov: forks compiled into the binary, scheduled by height (`upgrades.go`, `SetSystemCode` for contract fixes); runbook in docs-site validators/upgrades
+- [x] Q19 Upgrade trigger without x/gov: forks compiled into the binary, scheduled by height (`app/upgrades.go`, `SetSystemCode` for contract fixes); runbook in docs-site validators/upgrades
 
 ## Risks
 | ID | Risk | Likelihood | Impact | Mitigation | Owner skill |
@@ -136,12 +136,12 @@ Registries: [parameters](docs/spec/parameters.md) (37) · [invariants](docs/spec
 | K3 | Invalid/duplicate key or empty set reaches consensus ⇒ halt | low | critical | BRIDGE V1–V4 validation, keep previous set; PoP + uniqueness in STAKE | protocol-state-execution |
 | K4 | Seed manipulation biases committee selection | medium | medium | Commit-reveal, 1% slash + jail per withheld reveal, list locked one epoch ahead; full finality pool-wide | protocol-randomness |
 | K5 | System-call gas blowup | low | high | All loops bounded by params; 30 M epoch gas; fuzz | quality-testing |
-| K6 | No admin key ⇒ bug fix needs coordinated upgrade | medium | high | Audits, formal checks; height-scheduled forks with `SetSystemCode` (`upgrades.go`) + runbook | ops-upgrades |
+| K6 | No admin key ⇒ bug fix needs coordinated upgrade | medium | high | Audits, formal checks; height-scheduled forks with `SetSystemCode` (`app/upgrades.go`) + runbook | ops-upgrades |
 | K7 | Long-range attack using exited keys | low | high | Unbonding 21 d > evidence age 14 d; state sync from finalized checkpoint | protocol-staking-validators |
 | K8 | Attestation txs consume block space | low | low | ≤ 3,570 validators by supply ⇒ ≤ 12 tx/block | protocol-state-execution |
 | K9 | **Admin wallet holds 70% of supply** ⇒ can bond > 2/3 of the pool and control committee and full finality; chain is admin-trusted until distributed | high | critical | Accepted by user (ADR-0012): publish admin address + distribution plan; explorer shows every operator's bond | protocol-tokenomics |
 | K11 | ~~cosmos/evm assumes x/staking~~ — closed by spike: 2 small interfaces stubbed | — | — | docs/spike-0009.md | — |
-| K13 | Stripped-app regressions found by the contracts on devnet, both fixed: (a) no standard precompiles registered ⇒ any `ecrecover`/`sha256` call panicked the node; (b) CLI `init` skipped the app's EVM genesis defaults ⇒ no EIP-2935 contract ⇒ `BLOCKHASH(n)` = 0 for all past blocks. Any app.go/genesis change must keep both | low | critical | devnet genesis exercises sha256 (`consAddr`) and asserts the EIP-2935 preinstall; checkpoint opens on devnet | build-node-software |
+| K13 | Stripped-app regressions found by the contracts on devnet, both fixed: (a) no standard precompiles registered ⇒ any `ecrecover`/`sha256` call panicked the node; (b) CLI `init` skipped the app's EVM genesis defaults ⇒ no EIP-2935 contract ⇒ `BLOCKHASH(n)` = 0 for all past blocks. Any app/app.go or app/genesis.go change must keep both | low | critical | devnet genesis exercises sha256 (`consAddr`) and asserts the EIP-2935 preinstall; checkpoint opens on devnet | build-node-software |
 | K12 | ~~SpikeCommittee.sol~~ — closed: deleted, replaced by real contracts | — | — | — | — |
 | K14 | Windows hosts: CometBFT file ops fail on NTFS / Windows bind mounts (`priv_validator_state.json: Access is denied`, `cs.wal: permission denied` — halted 2 localnet validators) and Docker Desktop blocks run 4–5 s | medium | high | Validators run on Linux only (ops-infrastructure); Windows for development | ops-infrastructure |
 | K10 | Admin wallet key compromise ⇒ 357 M stolen / chain takeover | medium | critical | Accepted (ADR-0012): single key on a hardware wallet, never on a server, never an operator key | ops-launch |
